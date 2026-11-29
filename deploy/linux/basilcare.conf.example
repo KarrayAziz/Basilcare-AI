@@ -1,0 +1,29 @@
+# BasilCare server settings, read by configure.sh, deploy.sh and the certificate hook.
+# install.sh copies this file to /etc/basilcare/basilcare.conf (chmod 600). Fill it in there, never in git.
+# Secrets: long random letters and digits, e.g.  openssl rand -base64 32 | tr -d '/+='
+
+# Public domain. farmer.<DOMAIN>, admin.<DOMAIN>, api.<DOMAIN>, iam.<DOMAIN> and mqtt.<DOMAIN>
+# must point to this server (with DuckDNS, every sub-name of the name you create does).
+DOMAIN=your-domain.tld
+
+# Let's Encrypt account (certificate expiry warnings are sent here)
+LETSENCRYPT_EMAIL=you@example.com
+
+# Password of the IAM account "admin", created at WildFly's first start
+ADMIN_PASSWORD=
+
+# Node-RED -> API service key (POST /api/ingest/*)
+INGEST_KEY=
+
+# Password of the HTTPS keystore made from the Let's Encrypt certificate
+KEYSTORE_PASSWORD=
+
+# Key that encrypts Node-RED's stored credentials
+NODE_RED_CREDENTIAL_SECRET=
+
+# MQTT logins of the Raspberry Pi gateways: "device_id:password", separated by spaces.
+# The user name must be the device id: the broker only lets each device use its own topics.
+MQTT_DEVICES="basil-pi-01:"
+
+# WildFly heap: 1g on a 1 GB VM (install.sh adds swap), 2g on a 4 GB VM
+WILDFLY_HEAP=1g

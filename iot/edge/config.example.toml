@@ -6,12 +6,13 @@ id = "basil-pi-01"            # contract section 1: a-z, 0-9, '-'; must be regis
 interval_s = 5                # seconds between two readings of the same sensor
 
 [mqtt]
-host = "192.168.1.10"         # the machine running Mosquitto (your laptop in development)
-port = 1883
-# username = "basil-pi-01"    # production: one login per device (contract section 9)
+host = "192.168.1.10"         # your laptop in development (MQTT_BIND=0.0.0.0 in deploy/.env); server: "mqtt.<domain>"
+port = 1883                   # server: 8883
+# Server (deploy/README.md, "Deploy"): MQTT over TLS, one login per device (contract section 9)
+# username = "basil-pi-01"    # the device id, listed in MQTT_DEVICES of /etc/basilcare/basilcare.conf
 # password = ""               # better: BASILCARE_MQTT_PASSWORD environment variable
-# tls = true                  # production: port 8883
-# ca_file = "/etc/basilcare/ca.crt"
+# tls = true
+# ca_file = "/etc/basilcare/ca.crt"   # copy of the server's /etc/basilcare/mqtt/ca.crt
 
 [pump]
 max_duration_s = 900          # device-side limits, enforced even without network (contract 5.2)

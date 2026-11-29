@@ -11,6 +11,7 @@ Ubuntu VM, a GitHub Actions workflow that deploys over SSH, Let's Encrypt for HT
                                                              MongoDB 127.0.0.1:27017
   Raspberry Pi (basil-pi-01) ---- MQTT over TLS :8883 ---->  Mosquitto (127.0.0.1:1883 for the API and Node-RED)
                                                              Node-RED, headless (no port): MQTT -> https://api.<domain>/api/ingest
+                                                             farmer assistant 127.0.0.1:8090 (called only by the API) -> Gemini
 ```
 
 | Port open on the VM | Who uses it |
@@ -20,7 +21,7 @@ Ubuntu VM, a GitHub Actions workflow that deploys over SSH, Let's Encrypt for HT
 | 8883 | the Raspberry Pi gateways: MQTT over TLS, one login per device, only its own topics |
 | 22 | SSH (the Deploy workflow; restrict it to your own address in Azure) |
 
-MongoDB, Mosquitto's 1883, WildFly's management port 9990 and Node-RED stay on the VM. Node.js never
+MongoDB, Mosquitto's 1883, WildFly's management port 9990, the farmer assistant (8090) and Node-RED stay on the VM. Node.js never
 serves anything: the PWAs are static files served by WildFly, and Node-RED runs headless (no editor,
 no port). Node.js is only used by CI to test the frontends and the flow.
 
@@ -35,7 +36,7 @@ no port). Node.js is only used by CI to test the frontends and the flow.
 | [`linux/install-wildfly.sh`](linux/install-wildfly.sh) | installs a WildFly release (SHA-1 checked), switches `/opt/wildfly`, keeps the previous one for a rollback |
 | [`linux/deploy.sh`](linux/deploy.sh) | deploys a release: WildFly upgrade if needed, PWAs, WARs, host scripts, Node-RED flow, HTTPS health check |
 | [`linux/certbot-deploy-hook.sh`](linux/certbot-deploy-hook.sh) | turns each new certificate into the keystore used by `wildfly/https.cli` |
-| [`linux/wildfly.service`](linux/wildfly.service), [`linux/node-red.service`](linux/node-red.service) | systemd units (WildFly allowed to use ports 80 and 443; Node-RED headless) |
+| [`linux/wildfly.service`](linux/wildfly.service), [`linux/node-red.service`](linux/node-red.service), [`linux/assistant.service`](linux/assistant.service) | systemd units (WildFly allowed to use ports 80 and 443; Node-RED headless; the farmer assistant on 127.0.0.1:8090, unprivileged) |
 | [`assemble-release.sh`](assemble-release.sh) | builds the release folder (used by `deploy.yml` and the hosting CI) |
 | [`compose.yaml`](compose.yaml), [`compose.dev.yaml`](compose.dev.yaml), [`.env.example`](.env.example), [`mosquitto/`](mosquitto/mosquitto.conf), [`wait_ready.sh`](wait_ready.sh) | the same layout on a laptop with Docker (root `start.sh`) |
 | [`smoke_test.py`](smoke_test.py), [`hosting_smoke_test.py`](hosting_smoke_test.py) | end-to-end demo path (scope §8.4); hosting, HTTPS, CORS and both PKCE sign-ins |
@@ -74,7 +75,7 @@ From the repository root on your PC:
 scp -r deploy azureuser@<vm-ip>:~/basilcare-deploy
 ssh azureuser@<vm-ip>
 sudo bash ~/basilcare-deploy/linux/install.sh
-sudo nano /etc/basilcare/basilcare.conf      # domain, e-mail, passwords (long random values), Pi logins
+sudo nano /etc/basilcare/basilcare.conf      # domain, e-mail, passwords (long random values), Pi logins, assistant keys
 sudo bash ~/basilcare-deploy/linux/configure.sh
 ```
 
@@ -109,7 +110,7 @@ To deploy on every merge into `main`, add `push: branches: [main]` under `on:` i
 ## Useful commands on the VM
 
 ```sh
-sudo systemctl status wildfly mongod mosquitto node-red
+sudo systemctl status wildfly mongod mosquitto node-red basilcare-assistant
 sudo journalctl -u wildfly -f                 # WildFly log
 sudo journalctl -u node-red -f                # ingestion flow
 sudo ss -tlnp                                 # what listens: only 22, 80, 443, 8883 on 0.0.0.0

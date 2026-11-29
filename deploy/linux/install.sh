@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One-time installation of the BasilCare server on Ubuntu 24.04:
 #   Java 25, the latest WildFly (systemd service), MongoDB 8 (127.0.0.1 only), Mosquitto, certbot,
-#   Node.js + Node-RED (headless, no port), firewall tools, swap on small VMs.
+#   Node.js + Node-RED (headless, no port), the farmer assistant (Python, 127.0.0.1 only),
+#   firewall tools, swap on small VMs.
 # Run as root from a copy of the repository's deploy/ folder:  sudo bash deploy/linux/install.sh
 # Next step: fill in /etc/basilcare/basilcare.conf, then run configure.sh.
 set -euo pipefail
@@ -53,6 +54,10 @@ fi
 id nodered >/dev/null 2>&1 || useradd --system --home-dir /var/lib/basilcare/node-red --shell /usr/sbin/nologin nodered
 install -d -m 750 -o nodered -g nodered /var/lib/basilcare/node-red
 install -m 644 "$HERE/node-red.service" /etc/systemd/system/node-red.service
+
+echo "== farmer assistant (Python standard library only, 127.0.0.1:8090)"
+install -d -m 755 /opt/basilcare/assistant
+install -m 644 "$HERE/assistant.service" /etc/systemd/system/basilcare-assistant.service
 
 echo "== WildFly (latest release) in /opt/wildfly"
 if [ ! -f /opt/wildfly/jboss-modules.jar ]; then

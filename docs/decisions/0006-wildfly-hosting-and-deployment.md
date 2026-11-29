@@ -38,6 +38,9 @@ every interface.
 - **Node-RED stays the ingestion bridge (ADR 0002) but serves nothing.** On the server it runs headless
   (`httpAdminRoot` and `httpNodeRoot` false: no HTTP port at all). On a laptop its editor is published
   on 127.0.0.1 only. The PWAs are static files served by WildFly; Node.js only runs tests in CI.
+- **The farmer assistant** (Python, `iot/ai/service`) is never exposed either: an internal Compose service on
+  a laptop, the `basilcare-assistant` systemd service on `127.0.0.1:8090` on the server, called only by
+  the API with its service key.
 - **The laptop keeps Docker** (`start.sh`), with the same layout: image built `FROM` the latest WildFly
   image, the same host scripts with the `-dev` properties (`*.basilcare.test`), only ports 80 and 443
   published, and Compose network aliases so containers reach WildFly by its public names.

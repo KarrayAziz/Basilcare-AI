@@ -19,7 +19,7 @@
     <button type="submit">Sign in</button>
 </form>
 <script>
-    // Page URL: /iam/authorize?client_id=...  ->  form posts to /iam/login?client_id=...
+    // Page URL: /authorize?client_id=...  ->  form posts to /login?client_id=...
     document.getElementById("login").action = "login" + window.location.search;
 </script>
 </body>

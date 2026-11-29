@@ -18,6 +18,7 @@ SIMULATOR=1
 for arg in "$@"; do
     case "$arg" in
         --no-simulator) SIMULATOR=0 ;;
+        --build) ;;   # the image is always built now; accepted so older instructions still work
         -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
         *) echo "unknown option $arg (see: bash start.sh --help)"; exit 2 ;;
     esac
@@ -58,6 +59,14 @@ if [ ! -f deploy/.env ]; then
 else
     echo "using the existing deploy/.env"
 fi
+# Add a dedicated service credential to existing configs without touching user/API passwords.
+if [ -z "$(env_value ASSISTANT_SERVICE_KEY)" ]; then
+    assistant_config="$(mktemp)"
+    awk '!/^ASSISTANT_SERVICE_KEY=/' deploy/.env > "$assistant_config"
+    printf '\nASSISTANT_SERVICE_KEY=%s\n' "$(random)" >> "$assistant_config"
+    cat "$assistant_config" > deploy/.env
+    rm -f "$assistant_config"
+fi
 
 say "Hosts file ($NAMES -> 127.0.0.1)"
 if [ "$OS" = windows ]; then HOSTS_FILE=/c/Windows/System32/drivers/etc/hosts; else HOSTS_FILE=/etc/hosts; fi
@@ -89,6 +98,9 @@ say "Building the WildFly image with the latest WildFly release (a few minutes t
 
 say "Starting the stack"
 "${COMPOSE[@]}" up -d --no-build --remove-orphans
+# Python imports the read-only source mount once. Compose may keep this container
+# unchanged after a code update, even when --build replaced the WildFly image.
+"${COMPOSE[@]}" restart assistant
 
 say "Waiting for WildFly (the first start takes one or two minutes)"
 if ! bash deploy/wait_ready.sh "$DOMAIN" 80; then

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Applies /etc/basilcare/basilcare.conf: local name resolution, MQTT certificates, accounts and ACL,
-# the WildFly and Node-RED environments, the firewall and the HTTPS certificate (Let's Encrypt).
+# the WildFly, Node-RED and assistant environments, the firewall and the HTTPS certificate (Let's Encrypt).
 # Safe to run again after changing the settings. Run as root: sudo bash configure.sh
 #
 # What is reachable from the Internet afterwards (ufw): 22 (SSH), 80 and 443 (WildFly: both PWAs, the
 # API and the IAM; 80 only redirects to HTTPS) and 8883 (MQTT over TLS, for the Raspberry Pi gateways).
-# MongoDB, Mosquitto's 1883, WildFly's management port and Node-RED (no port at all) stay on this machine.
+# MongoDB, Mosquitto's 1883, WildFly's management port, the assistant (8090) and Node-RED (no port at all)
+# stay on this machine.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -16,10 +17,11 @@ MQTT_DIR=/etc/basilcare/mqtt
 [ -f "$CONF" ] || { echo "Missing $CONF (run install.sh first)" >&2; exit 1; }
 # shellcheck source=basilcare.conf.example
 . "$CONF"
-for v in DOMAIN LETSENCRYPT_EMAIL ADMIN_PASSWORD INGEST_KEY KEYSTORE_PASSWORD NODE_RED_CREDENTIAL_SECRET MQTT_DEVICES; do
+for v in DOMAIN LETSENCRYPT_EMAIL ADMIN_PASSWORD INGEST_KEY KEYSTORE_PASSWORD NODE_RED_CREDENTIAL_SECRET ASSISTANT_SERVICE_KEY MQTT_DEVICES; do
     [ -n "${!v:-}" ] || { echo "Set $v in $CONF" >&2; exit 1; }
 done
 [ "$DOMAIN" != your-domain.tld ] || { echo "Set DOMAIN in $CONF" >&2; exit 1; }
+[ "${#ASSISTANT_SERVICE_KEY}" -ge 24 ] || { echo "ASSISTANT_SERVICE_KEY must have 24 characters or more" >&2; exit 1; }
 for device in $MQTT_DEVICES; do
     [ -n "${device#*:}" ] && [ "${device#*:}" != "$device" ] \
         || { echo "MQTT_DEVICES: '$device' has no password (expected device_id:password)" >&2; exit 1; }
@@ -98,6 +100,8 @@ TENANT_ADMIN_REDIRECT=https://admin.$DOMAIN/
 ADMIN_PASSWORD=$ADMIN_PASSWORD
 INGEST_KEY=$INGEST_KEY
 MQTT_BROKER_URL=tcp://127.0.0.1:1883
+ASSISTANT_URL=http://127.0.0.1:8090/ask
+ASSISTANT_SERVICE_KEY=$ASSISTANT_SERVICE_KEY
 ENV
 chown root:wildfly /etc/basilcare/wildfly.env
 
@@ -111,6 +115,14 @@ INGEST_KEY=$INGEST_KEY
 NODE_RED_CREDENTIAL_SECRET=$NODE_RED_CREDENTIAL_SECRET
 ENV
 chown root:nodered /etc/basilcare/node-red.env
+
+echo "== assistant environment (/etc/basilcare/assistant.env, read by systemd as root)"
+cat > /etc/basilcare/assistant.env <<ENV
+ASSISTANT_SERVICE_KEY=$ASSISTANT_SERVICE_KEY
+GEMINI_API_KEY=${GEMINI_API_KEY:-}
+GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.1-flash-lite}
+ENV
+chmod 600 /etc/basilcare/assistant.env
 umask 022
 
 echo "== firewall: SSH, HTTP/HTTPS (WildFly) and MQTT over TLS only"

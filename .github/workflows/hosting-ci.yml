@@ -10,10 +10,10 @@ name: WildFly hosting CI
 
 on:
   pull_request:
-    paths: ["deploy/**", "frontends/frontoffice/**", "frontends/backoffice/**", "middleware/api/**", "middleware/iam/**", "iot/node-red/settings.js", ".github/workflows/hosting-ci.yml"]
+    paths: ["deploy/**", "frontends/frontoffice/**", "frontends/backoffice/**", "middleware/api/**", "middleware/iam/**", "iot/node-red/settings.js", "iot/ai/service/**", ".github/workflows/hosting-ci.yml"]
   push:
     branches: [main]
-    paths: ["deploy/**", "frontends/frontoffice/**", "frontends/backoffice/**", "middleware/api/**", "middleware/iam/**", "iot/node-red/settings.js", ".github/workflows/hosting-ci.yml"]
+    paths: ["deploy/**", "frontends/frontoffice/**", "frontends/backoffice/**", "middleware/api/**", "middleware/iam/**", "iot/node-red/settings.js", "iot/ai/service/**", ".github/workflows/hosting-ci.yml"]
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
@@ -35,7 +35,8 @@ jobs:
 
   verify-hosting:
     name: Deploy like the server and check the hosting
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 like the server, and a supported target for Playwright's Chromium dependencies.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       DOMAIN: basilcare.test
@@ -113,6 +114,16 @@ jobs:
         run: sudo bash release/deploy/linux/deploy.sh --hosts --wildfly-version "${{ steps.wildfly.outputs.version }}" release
       - name: Check the hosting again
         run: python3 deploy/hosting_smoke_test.py --domain "$DOMAIN" --cafile ""
+
+      # Node.js only runs this test tool here; nothing on the server is served by Node.js.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Sign-in, cross-origin requests and the assistant page in Chromium
+        run: |
+          npm install --prefix /tmp/basilcare-browser --no-save playwright@1.56.1
+          /tmp/basilcare-browser/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=/tmp/basilcare-browser/node_modules node deploy/browser_hosting_test.cjs
 
       - name: WildFly logs
         if: failure()

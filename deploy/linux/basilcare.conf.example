@@ -21,6 +21,13 @@ KEYSTORE_PASSWORD=
 # Key that encrypts Node-RED's stored credentials
 NODE_RED_CREDENTIAL_SECRET=
 
+# Farmer assistant (docs/farmer-assistant.md). The service key is shared only by the API and the
+# internal assistant (24 characters or more). GEMINI_API_KEY may stay empty: the assistant then
+# answers "unavailable" and nothing is sent to Google.
+ASSISTANT_SERVICE_KEY=
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.1-flash-lite
+
 # MQTT logins of the Raspberry Pi gateways: "device_id:password", separated by spaces.
 # The user name must be the device id: the broker only lets each device use its own topics.
 MQTT_DEVICES="basil-pi-01:"

@@ -21,5 +21,9 @@ cp -r frontends/frontoffice "$OUT/frontends/farmer"
 cp -r frontends/backoffice "$OUT/frontends/admin"
 rm -rf "$OUT"/frontends/*/test "$OUT"/frontends/*/README.md
 cp iot/node-red/flows.json iot/node-red/settings.js "$OUT/node-red/"
+# The farmer assistant's runtime: its package and corpus (no tests, evaluations or caches).
+mkdir -p "$OUT/assistant"
+cp -r iot/ai/service/basilcare_assistant iot/ai/service/corpus "$OUT/assistant/"
+find "$OUT/assistant" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp -r deploy/wildfly deploy/linux "$OUT/deploy/"
 echo "Release assembled in $OUT"

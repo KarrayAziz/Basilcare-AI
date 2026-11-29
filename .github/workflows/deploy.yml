@@ -37,6 +37,12 @@ jobs:
       - name: Test the PWAs and the Node-RED flow
         run: node --test "frontends/frontoffice/test/*.mjs" "frontends/backoffice/test/*.js" "iot/node-red/test/*.test.js"
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"   # as on Ubuntu 24.04, where the assistant runs
+      - name: Test the farmer assistant
+        run: python -m unittest discover -s iot/ai/service/tests
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

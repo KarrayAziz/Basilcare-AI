@@ -1,5 +1,5 @@
 // Cache the app shell so the PWA opens offline. Change the name to force an update.
-const CACHE = "basilcare-admin-v5";
+const CACHE = "basilcare-admin-v7";
 const SHELL = [
     "./", "index.html", "styles/main.css", "scripts/app.js", "scripts/auth.js",
     "scripts/config.js", "scripts/api.js", "scripts/view.js", "scripts/dashboard.js", "manifest.webmanifest",

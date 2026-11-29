@@ -3,14 +3,14 @@
 #   deploy.sh [--hosts] [--wildfly-version VERSION|latest] RELEASE_DIR
 #
 # RELEASE_DIR (assembled by deploy.yml) holds iam-1.0.war, api-1.0.war, frontends/{farmer,admin},
-# node-red/{flows.json,settings.js} and deploy/{wildfly,linux}.
+# node-red/{flows.json,settings.js}, assistant/ (the Python farmer assistant) and deploy/{wildfly,linux}.
 #   1. WildFly: if VERSION is not the installed release, install it (install-wildfly.sh); an upgrade
 #      starts from a clean standalone.xml, so the host scripts are applied again (step 4)
 #   2. front-ends -> /var/opt/wildfly/www/{farmer,admin}
 #   3. WARs -> deployments, each one waited for
 #   4. --hosts, a new WildFly, or hosts not configured yet: the course's host scripts with the
 #      production properties (deploy/wildfly/configure-hosts.sh prod $DOMAIN)
-#   5. Node-RED flow, 6. health of the four hosts over HTTPS, through their public names
+#   5. Node-RED flow and the assistant's code, 6. health of the four hosts over HTTPS, through their public names
 set -euo pipefail
 
 usage() { echo "usage: deploy.sh [--hosts] [--wildfly-version VERSION|latest] RELEASE_DIR" >&2; exit 2; }
@@ -30,12 +30,14 @@ JBOSS_HOME=/opt/wildfly
 DEPLOYMENTS=$JBOSS_HOME/standalone/deployments
 WWW=/var/opt/wildfly/www
 NODE_RED_DIR=/var/lib/basilcare/node-red
+ASSISTANT_DIR=/opt/basilcare/assistant
 CLI=("$JBOSS_HOME/bin/jboss-cli.sh" --connect --timeout=120000)
 
 [ "$(id -u)" -eq 0 ] || { echo "Run as root" >&2; exit 1; }
 . /etc/basilcare/basilcare.conf
 for f in iam-1.0.war api-1.0.war frontends/farmer/index.html frontends/admin/index.html \
-         node-red/flows.json node-red/settings.js deploy/wildfly/configure-hosts.sh deploy/linux/install-wildfly.sh; do
+         node-red/flows.json node-red/settings.js assistant/basilcare_assistant/http_server.py \
+         deploy/wildfly/configure-hosts.sh deploy/linux/install-wildfly.sh; do
     [ -e "$REL/$f" ] || { echo "Release incomplete: missing $f" >&2; exit 1; }
 done
 
@@ -106,6 +108,17 @@ if systemctl cat node-red.service >/dev/null 2>&1; then
     echo "   flow installed, Node-RED restarted (headless)"
 else
     echo "   node-red.service is not installed: skipped"
+fi
+
+echo "== farmer assistant"
+if systemctl cat basilcare-assistant.service >/dev/null 2>&1; then
+    install -d -m 755 "$ASSISTANT_DIR"
+    rsync -a --delete --chmod=D755,F644 "$REL/assistant/" "$ASSISTANT_DIR/"
+    systemctl enable basilcare-assistant >/dev/null 2>&1
+    systemctl restart basilcare-assistant
+    echo "   code installed, assistant restarted (127.0.0.1:8090)"
+else
+    echo "   basilcare-assistant.service is not installed: skipped"
 fi
 
 echo "== health (HTTPS through the public names)"

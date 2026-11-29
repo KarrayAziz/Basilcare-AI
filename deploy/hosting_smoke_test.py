@@ -36,6 +36,8 @@ def check(domain, password, static_only=False):
         assert urllib.parse.urljoin(root, manifest["scope"]) == root
         for asset in ASSETS:
             call("GET", root + asset, expect={200})
+        # The course's SPA fallback answers index.html for unknown paths, but keeps the 404 status.
+        call("GET", root + "scripts/does-not-exist.js", expect={404})
         status, headers, _ = fetch("GET", f"http://{app}.{domain}/pages/about.html")
         assert status in (301, 302, 303, 307, 308), f"http://{app}.{domain} is not redirected ({status})"
         assert headers.get("Location") == root + "pages/about.html", headers.get("Location")
@@ -57,7 +59,11 @@ def check(domain, password, static_only=False):
     assert "authorization" in (headers.get("Access-Control-Allow-Headers") or "").lower()
     _, headers, _ = fetch("GET", host("api") + "/api/health", {"Origin": "https://elsewhere.example"})
     assert not headers.get("Access-Control-Allow-Origin"), "CORS must not answer other sites"
-    print("[ok] CORS answered by WildFly for the PWA hosts only")
+    _, headers, _ = fetch("GET", host("iam") + "/jwk", {"Origin": host("admin")})
+    assert headers.get("Access-Control-Allow-Origin"), "no CORS answer from the IAM for the Admin PWA"
+    call("GET", host("api") + "/api/me", expect={401})
+    call("POST", host("api") + "/api/assistant/ask", body={"question": "basil light"}, expect={401})
+    print("[ok] CORS answered by WildFly for the PWA hosts only; API and assistant refuse anonymous calls")
 
     if static_only:
         print("HOSTING SMOKE TEST PASSED (static checks only)")

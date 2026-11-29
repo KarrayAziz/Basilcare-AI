@@ -20,15 +20,15 @@ middleware/             server applications
   api/                  REST API
   iam/                  accounts and login
 frontends/
-  frontoffice/          Farmer PWA, served at /farmer/
-  backoffice/           Admin PWA, served at /admin/
+  frontoffice/          Farmer PWA, served at farmer.basilcare.test/
+  backoffice/           Admin PWA, served at admin.basilcare.test/
 iot/
   node-red/             MQTT ingestion flows
   edge/                 Raspberry Pi gateway
   simulator/            simulated gateway
   ai/
     model/              leaf-model training and evaluation
-    service/            planned AI assistant
+    service/            cited assistant (CLI and Farmer chat)
 ```
 
 Deployment scripts, documentation and Postman collections remain in `deploy/`, `docs/`
@@ -48,7 +48,7 @@ See the [migration notes](docs/repository-structure.md) when updating an existin
 | [`frontends/frontoffice/`](frontends/frontoffice/README.md), [`frontends/backoffice/`](frontends/backoffice/README.md) | installable PWAs: live dashboard, alerts, pump, screening / registry, alert ranges, audit | 🟡 needs a browser check |
 | [`deploy/`](deploy/README.md) | WildFly host scripts, server kit (`linux/`: install, configure, deploy, Let's Encrypt), laptop Compose stack, [end-to-end smoke test](deploy/smoke_test.py) | ✅ smoke tests pass on a laptop; 🟡 server kit not yet run on the VM |
 | [`postman/`](postman/README.md) | API collection (28 requests, OAuth 2.0 PKCE) | 🟡 not yet run in Postman |
-| [`iot/ai/service/`](iot/ai/service/README.md) | RAG assistant, MCP tools, LLMOps | ⬜ next |
+| [`iot/ai/service/`](iot/ai/service/README.md) | cited CLI/Farmer assistant, Ollama/Gemini adapters, traces/evaluation | 🟡 public gardening chat; MCP/live-data tools and full LLMOps remain |
 
 ## Quick start (macOS, Linux or Windows; only Docker Desktop needed)
 
@@ -89,6 +89,9 @@ python deploy/smoke_test.py --password change-me-now        # end-to-end check, 
 
 The dev override mounts your locally built WARs and the frontend folders, so frontend edits
 are live and a Java change needs only `docker compose -f deploy/compose.yaml restart wildfly`.
+
+The signed-in Farmer app includes an **Assistant** page for public basil-care questions. Set `GEMINI_API_KEY` in the ignored `deploy/.env`; `start.sh` generates the internal service credential. See [assistant setup and scope](docs/farmer-assistant.md).
+
 See [WildFly hosting](deploy/wildfly/README.md) for the host scripts, HTTPS and
 offline/login isolation.
 
@@ -107,6 +110,12 @@ Deploy workflow updates it over SSH; see [deploy](deploy/README.md).
 | Node-RED and PWAs | `node --test "iot/node-red/test/*.test.js" "frontends/frontoffice/test/*.mjs" "frontends/backoffice/test/*.js"` |
 | Whole stack | `python deploy/smoke_test.py` |
 | WildFly hosting and both PKCE redirects | `python deploy/hosting_smoke_test.py` |
+| Model dataset audit, provenance and quality checks | `python -m unittest discover -s iot/ai/model/tests -v` (install `iot/ai/model/requirements-mlops.txt`) |
+| Cited assistant foundation | `python -m unittest discover -s iot/ai/service/tests -v` (standard library only) |
+
+See the [MLOps run guide](iot/ai/model/MLOPS.md) for dataset checks and an explicit training
+pipeline around the existing YOLO scripts. Model CI uses artificial fixtures; it does not
+train a detector or replace the model on the Pi.
 
 CI runs the first four on every pull request (`.github/workflows/`). The
 [hosting CI](.github/workflows/hosting-ci.yml) deploys the application on a fresh Ubuntu runner

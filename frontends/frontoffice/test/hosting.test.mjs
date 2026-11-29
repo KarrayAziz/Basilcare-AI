@@ -136,3 +136,4 @@ for (const app of ["farmer", "admin"]) {
         assert.equal(new URL(manifest.scope, scope).href, scope);
     });
 }
+

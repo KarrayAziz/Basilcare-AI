@@ -1,0 +1,24 @@
+[Unit]
+Description=BasilCare farmer assistant (internal Python service, 127.0.0.1:8090, called only by the API)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Same limits as the assistant service of deploy/compose.yaml: unprivileged, read-only, small.
+DynamicUser=yes
+EnvironmentFile=/etc/basilcare/assistant.env
+Environment=ASSISTANT_HOST=127.0.0.1 PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/opt/basilcare/assistant
+ExecStart=/usr/bin/python3 -m basilcare_assistant.http_server
+Restart=on-failure
+RestartSec=10
+MemoryMax=128M
+TasksMax=64
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

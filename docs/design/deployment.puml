@@ -10,6 +10,7 @@ node "Raspberry Pi 4 B (8 GB)\nRaspberry Pi OS 64-bit" as Pi {
   Edge --> Outbox
   Edge --> Model
 }
+cloud "Gemini API\n(Google, outside the VM)" as Gemini
 node "Sensors, camera,\nrelay + pump" as HW
 HW -- Pi : I2C, 1-Wire, GPIO, CSI
 
@@ -23,7 +24,7 @@ cloud "Cloud IaaS VM: Ubuntu 24.04, no Docker\nfirewall: 22, 80, 443, 8883 only"
   node "Mosquitto 2.0\n:8883 TLS, one login per device, ACL\n127.0.0.1:1883 for API and Node-RED" as Broker
   node "Node-RED 4.0 ingestion flow\nheadless: no port" as NodeRed
   database "MongoDB 8\n127.0.0.1" as Mongo
-  node "ai-service\n(RAG, MCP, LLMOps)\nplanned" as AIS
+  node "farmer assistant (Python)\n127.0.0.1:8090, systemd\n(MCP tools planned)" as AIS
 }
 
 node "Phones / laptops" as Phone {
@@ -43,7 +44,8 @@ PF --> API : HTTPS (CORS)
 PA --> AH : HTTPS
 PA --> API : HTTPS (CORS)
 PF ..> IAM : sign-in (PKCE)
-AIS --> API : REST, user's token\n(MCP tools)
+API --> AIS : HTTP, service key\n(/api/assistant/ask)
+AIS --> Gemini : HTTPS, API key
 
 note bottom of VM
   Code: GitHub Actions "Deploy" -> scp/ssh -> deploy/linux/deploy.sh:

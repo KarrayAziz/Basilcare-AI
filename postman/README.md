@@ -5,7 +5,7 @@ The Postman collection of the deployed REST API (scope §6.1), with one test scr
 | File | Content |
 |---|---|
 | [`BasilCare.postman_collection.json`](BasilCare.postman_collection.json) | 28 requests in 6 folders: public, me and devices, ingest (Node-RED service key), telemetry and screening, incidents and alert ranges, pump control |
-| [`BasilCare-local.postman_environment.json`](BasilCare-local.postman_environment.json) | `baseUrl` (http://localhost:8080), `deviceId` (basil-sim-01), `ingestKey` (development value) |
+| [`BasilCare-local.postman_environment.json`](BasilCare-local.postman_environment.json) | `apiUrl`, `iamUrl`, `adminUrl` (`https://api.`, `iam.`, `admin.basilcare.test`: WildFly serves each part on its own host), `deviceId` (basil-sim-01), `ingestKey` (development value) |
 
 ## Why it is organised this way
 
@@ -16,7 +16,7 @@ The Postman collection of the deployed REST API (scope §6.1), with one test scr
 ## How to use it
 
 1. Postman → *Import* both files, then select the **BasilCare local** environment.
-2. Collection → *Authorization* → **Get New Access Token**. Sign in as `admin` (password `change-me-now` in development, `ADMIN_PASSWORD` from `deploy/.env` on the server), then click *Use Token*.
+2. Collection → *Authorization* → **Get New Access Token**. Sign in as `admin` (`ADMIN_PASSWORD` from `deploy/.env` on a laptop, from `/etc/basilcare/basilcare.conf` on the server). Postman must trust `deploy/certs/basilcare.crt` on a laptop (Settings → Certificates → CA certificates); for the server, copy the environment and set the three URLs to your domain, then click *Use Token*.
 3. Start the simulator (`python iot/simulator/simulator.py --fault ph-drift`) so there are readings and incidents.
 4. Run the folders in order, or use the *Collection Runner*.
 

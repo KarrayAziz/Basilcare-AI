@@ -56,4 +56,4 @@ Legend: ✅ done and tested · 🟡 done, needs a manual check or hardware · �
 | US-21 | As an **administrator**, I want to register, disable and see the connection state of devices. | Register form; enable toggle; devices sending data without registration are listed. | 1 | 🟡 |
 | US-22 | As an **administrator**, I want to manage user accounts without locking out the last admin. | (Aziz, branch `aziz/protect-last-admin`) | 2 | 🟡 in review |
 | US-23 | As an **agronomist**, I want reports of consumption, water level, uptime and alert frequency. | Per day and per device; MongoDB aggregations. | 2 | ⬜ |
-| US-24 | As a **team**, we want a reproducible deployment on a cloud VM. | `setup.sh` + `deploy.sh`; `.env.example`; TLS proxy; broker TLS + ACL; Postman collection passes. | 3 | 🟡 scripts and collection ready, VM not yet |
+| US-24 | As a **team**, we want a reproducible deployment on a cloud VM. | `deploy/linux` (install, configure, deploy) + the Deploy workflow; latest WildFly applied automatically; only WildFly (80/443) and MQTT over TLS (8883) exposed; Let's Encrypt; broker ACL; Postman collection passes. | 3 | 🟡 scripts and collection ready, VM not yet |

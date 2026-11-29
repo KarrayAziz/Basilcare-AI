@@ -46,7 +46,7 @@ See the [migration notes](docs/repository-structure.md) when updating an existin
 | [`iot/edge/`](iot/edge/README.md) | Raspberry Pi gateway: sensors (simulated or real), offline queue, local pump safety, leaf screening | ✅ 37 tests; real probes not yet tested |
 | [`iot/ai/model/`](iot/ai/model/README.md) | leaf-screening model: dataset split, training, int8 export, evaluation | ✅ pipeline; no real dataset yet |
 | [`frontends/frontoffice/`](frontends/frontoffice/README.md), [`frontends/backoffice/`](frontends/backoffice/README.md) | installable PWAs: live dashboard, alerts, pump, screening / registry, alert ranges, audit | 🟡 needs a browser check |
-| [`deploy/`](deploy/README.md) | Compose stack, broker config, `.env.example`, `setup.sh`, `deploy.sh`, [end-to-end smoke test](deploy/smoke_test.py) | ✅ smoke test passes |
+| [`deploy/`](deploy/README.md) | WildFly host scripts, server kit (`linux/`: install, configure, deploy, Let's Encrypt), laptop Compose stack, [end-to-end smoke test](deploy/smoke_test.py) | ✅ smoke tests pass on a laptop; 🟡 server kit not yet run on the VM |
 | [`postman/`](postman/README.md) | API collection (28 requests, OAuth 2.0 PKCE) | 🟡 not yet run in Postman |
 | [`iot/ai/service/`](iot/ai/service/README.md) | RAG assistant, MCP tools, LLMOps | ⬜ next |
 
@@ -57,20 +57,23 @@ git clone https://github.com/KarrayAziz/Basilcare-AI.git && cd Basilcare-AI
 bash start.sh
 ```
 
-`start.sh` downloads the tested images that CI publishes for Intel and Apple Silicon, creates
-`deploy/.env` with random secrets, and starts MongoDB, Mosquitto, Node-RED, WildFly and a
-virtual Raspberry Pi. On the first run it asks (each needs your password):
+`start.sh` builds the WildFly image on the latest WildFly release, creates `deploy/.env` with
+random secrets, and starts MongoDB, Mosquitto, Node-RED, WildFly and a virtual Raspberry Pi.
+As on the server, WildFly serves everything, each part on its own host (the course's
+`add-host` configuration, [deploy/wildfly](deploy/wildfly/README.md)), and it is the only
+service reachable from the network (ports 80 and 443). On the first run it asks (each needs
+your password):
 
-1. to add `127.0.0.1  basilcare.test` to the hosts file (`/etc/hosts` on macOS,
-   `C:\Windows\System32\drivers\etc\hosts` on Windows), so the site has a real name;
-2. to trust the self-signed HTTPS certificate WildFly generated (`deploy/certs/basilcare.crt`),
-   so the browser shows no warning and the PWAs can be installed and used offline.
+1. to add `127.0.0.1  farmer.basilcare.test admin.basilcare.test api.basilcare.test iam.basilcare.test`
+   to the hosts file (`/etc/hosts` on macOS, `C:\Windows\System32\drivers\etc\hosts` on Windows);
+2. to trust the self-signed HTTPS certificate (`deploy/certs/basilcare.crt`), so the browser
+   shows no warning and the PWAs can be installed and used offline.
 
 Then open:
 
-- Farmer: <https://basilcare.test/farmer/>
-- Admin: <https://basilcare.test/admin/>
-- Application chooser: <https://basilcare.test/>
+- Farmer: <https://farmer.basilcare.test/>
+- Admin: <https://admin.basilcare.test/>
+- API: <https://api.basilcare.test/api/health>, IAM: <https://iam.basilcare.test/jwk>
 
 Sign in as `admin` with the password `start.sh` prints (`ADMIN_PASSWORD` in `deploy/.env`).
 `bash stop.sh` stops everything; `bash stop.sh --reset` also deletes the data.
@@ -86,8 +89,13 @@ python deploy/smoke_test.py --password change-me-now        # end-to-end check, 
 
 The dev override mounts your locally built WARs and the frontend folders, so frontend edits
 are live and a Java change needs only `docker compose -f deploy/compose.yaml restart wildfly`.
-See [WildFly hosting](deploy/wildfly/README.md) for the CLI configuration, HTTPS and
+See [WildFly hosting](deploy/wildfly/README.md) for the host scripts, HTTPS and
 offline/login isolation.
+
+### Server
+
+WildFly is installed directly on an Ubuntu VM (no Docker), with Let's Encrypt HTTPS, and the
+Deploy workflow updates it over SSH; see [deploy](deploy/README.md).
 
 ## Tests
 
@@ -100,8 +108,9 @@ offline/login isolation.
 | Whole stack | `python deploy/smoke_test.py` |
 | WildFly hosting and both PKCE redirects | `python deploy/hosting_smoke_test.py` |
 
-CI runs the first four on every pull request (`.github/workflows/`). The hosting CI builds the
-production image and checks HTTPS, the PWAs and sign-in. On every push to `main`,
-[`release.yml`](.github/workflows/release.yml) tests everything, publishes the WildFly image to
-GitHub Container Registry (`ghcr.io/karrayaziz/basilcare-wildfly`, `latest` and `sha-<commit>`),
-then starts the published image and checks it again. A `v*` tag also creates a GitHub Release.
+CI runs the first four on every pull request (`.github/workflows/`). The
+[hosting CI](.github/workflows/hosting-ci.yml) deploys the application on a fresh Ubuntu runner
+with the server's own scripts, first on an older WildFly and then on the latest release (an
+automatic upgrade), and checks HTTPS, the four hosts, CORS and both sign-ins; it also runs every
+Monday to catch a new WildFly release. [`deploy.yml`](.github/workflows/deploy.yml) tests
+everything and deploys to the server, upgrading WildFly when a newer release exists.

@@ -31,7 +31,7 @@ Ce document est un **livrable obligatoire** devant être complété et mis à jo
 
 | Composant / Module | Outil utilisé (ChatGPT/Claude/Copilot...) | Description du prompt ou du rôle confié à l'IA |
 | :--- | :--- | :--- |
-| | | |
+| Hébergement WildFly (`deploy/wildfly` : `configure-hosts.sh`, `https.cli`, `reset-hosts.cli`, propriétés dev/prod), kit de déploiement Linux (`deploy/linux`), pipeline (`deploy.yml`, `hosting-ci.yml`), adaptation des PWA et des WAR aux hôtes virtuels | Claude (Opus 5.5) | Appliquer les remarques de l'enseignant (dernière version de WildFly détectée et appliquée par le pipeline, Node.js non exposé, seul WildFly exposé, configuration `add-host` pour `your-domain.tld`, TLS en production) en suivant le kit de déploiement de l'équipe GreenPilot ; vérifié sur WildFly 41 et 42 (tests de bout en bout) |
 | | | |
 | | | |
 
@@ -42,12 +42,13 @@ Ce document est un **livrable obligatoire** devant être complété et mis à jo
 *Précisez si vous avez utilisé une base de code préexistante.*
 
 * **Code de départ enseignant / squelette du cours :**
-  * [ ] Oui (indiquer quels modules : ________________________)
-  * [x] Non
+  * [x] Oui (indiquer quels modules : scripts CI/CD de l'enseignant `default-host.cli`, `add-host.cli`, `add-api.cli` et modèles de `.properties`, repris sans modification dans `deploy/wildfly/`)
+  * [ ] Non
 * **Réutilisation d'anciens projets (Années précédentes / GitHub externes) :**
   * [x] Oui (Lien du dépôt d'origine : [SmartHydro](https://github.com/angelabenfrej/SmartHydro))
   * [ ] Non
   * *Si Oui, listez les fichiers ou concepts importés directement :* À préciser par l'équipe, en distinguant les références conceptuelles des fichiers ou extraits de code effectivement repris.
+  * Dépôt de l'équipe GreenPilot (Mohamed Ali El Filali, Mahdi Fakhfakh) : [GreenPilot](https://github.com/DALIIIII-svg/GreenPilot), consulté sur conseil de l'enseignant. Repris : la copie non modifiée des trois scripts du cours ; `reset-hosts.cli` (adapté) ; la structure du kit de déploiement Linux (`install.sh`, `configure.sh`, `deploy.sh`, `certbot-deploy-hook.sh`, `wildfly.service`) et du workflow `deploy.yml`, réécrits pour BasilCare.
 
 ---
 

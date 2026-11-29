@@ -1,0 +1,7 @@
+# Server (deploy/linux/deploy.sh replaces your-domain.tld with DOMAIN from /etc/basilcare/basilcare.conf).
+# IAM virtual host (same script as the API): iam-1.0.war is served at the root of iam.your-domain.tld.
+api.name=iam
+api.version=1.0
+api.aliases=iam.your-domain.tld
+api.context=basilcare
+api.domains=your-domain.tld

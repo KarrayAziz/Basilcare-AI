@@ -1,0 +1,7 @@
+# Laptop: the WildFly container of deploy/compose.yaml (deploy/wildfly/start.sh).
+# IAM virtual host (same script as the API): iam-1.0.war is served at the root of iam.basilcare.test.
+api.name=iam
+api.version=1.0
+api.aliases=iam.basilcare.test
+api.context=basilcare
+api.domains=basilcare.test

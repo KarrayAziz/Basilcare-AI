@@ -1,2 +1,7 @@
-# Shell scripts must keep LF endings, also when checked out on Windows (bash rejects CRLF)
+# Files that run on Linux (containers, the server) must keep LF endings, also when checked out on
+# Windows: bash rejects CRLF, and CRLF would end up in the values the WildFly CLI scripts read.
 *.sh text eol=lf
+*.cli text eol=lf
+*.service text eol=lf
+deploy/wildfly/properties/* text eol=lf
+deploy/linux/* text eol=lf

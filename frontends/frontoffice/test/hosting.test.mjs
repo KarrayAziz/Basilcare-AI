@@ -3,15 +3,42 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import vm from "node:vm";
 
+// WildFly serves each part on its own host (deploy/wildfly): farmer., admin., api. and iam.<domain>.
 const folders = { farmer: "frontoffice", admin: "backoffice" };
-const origin = "https://basilcare.example";
+const domain = "basilcare.example";
+const host = (name) => `https://${name}.${domain}`;
 
-test("both apps keep their own redirect paths, PKCE secrets and login sessions", async () => {
+function locationOf(url) {
+    const { protocol, hostname, port, origin } = new URL(url);
+    return { protocol, hostname, port, origin, search: "" };
+}
+
+test("config.js finds the API and the IAM next to the app's own host", async () => {
+    for (const [page, api, iam] of [
+        ["https://farmer.basilcare.test/", "https://api.basilcare.test/api", "https://iam.basilcare.test"],
+        ["https://admin.example.org:8443/#/devices", "https://api.example.org:8443/api", "https://iam.example.org:8443"],
+    ]) {
+        globalThis.window = { location: locationOf(page) };
+        try {
+            const source = await fs.readFile(new URL("../scripts/config.js", import.meta.url), "utf8");
+            // a data: URL is a new module each time, so each page gets its own evaluation
+            const config = await import("data:text/javascript;base64," + Buffer.from(source + `//${page}`).toString("base64"));
+            assert.equal(config.API, api);
+            assert.equal(config.IAM, iam);
+        } finally {
+            delete globalThis.window;
+        }
+    }
+    assert.equal(await fs.readFile(new URL("../../backoffice/scripts/config.js", import.meta.url), "utf8"),
+        await fs.readFile(new URL("../scripts/config.js", import.meta.url), "utf8"), "both apps share the same config.js");
+});
+
+test("both apps keep their own redirect addresses, PKCE secrets and login sessions", async () => {
     const saved = new Map();
     let destination;
     let replaced;
     globalThis.window = {
-        location: { origin, search: "", assign: (url) => { destination = url; } },
+        location: {},
         history: { replaceState: (_state, _title, url) => { replaced = url; } },
     };
     globalThis.sessionStorage = {
@@ -23,21 +50,24 @@ test("both apps keep their own redirect paths, PKCE secrets and login sessions",
     const modules = {};
     try {
         for (const app of ["farmer", "admin"]) {
-            const root = `${origin}/${app}/`;
+            const root = `${host(app)}/`;
+            window.location = { ...locationOf(root), assign: (url) => { destination = url; } };
+            const config = new URL(`../../${folders[app]}/scripts/config.js`, import.meta.url).href;
             const source = await fs.readFile(new URL(`../../${folders[app]}/scripts/auth.js`, import.meta.url), "utf8");
-            const code = source.replaceAll("import.meta.url", JSON.stringify(root + "scripts/auth.js"));
+            const code = source.replaceAll("import.meta.url", JSON.stringify(root + "scripts/auth.js"))
+                .replace('from "./config.js"', `from ${JSON.stringify(config)}`);
             const auth = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
             modules[app] = auth;
             await auth.signIn();
             const login = new URL(destination);
-            assert.equal(login.origin + login.pathname, origin + "/iam/authorize");
+            assert.equal(login.origin + login.pathname, `${host("iam")}/authorize`);
             assert.equal(login.searchParams.get("redirect_uri"), root);
             const pending = JSON.parse(saved.get(`basilcare-pwa-${app}.pkce`));
             window.location.search = "?" + new URLSearchParams({ code: "test-code", state: pending.state });
             const token = Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url");
             const pass = `header.${token}.${app}`;
             globalThis.fetch = async (address, request) => {
-                assert.equal(address, origin + "/iam/oauth/token");
+                assert.equal(address, `${host("iam")}/oauth/token`);
                 assert.equal(request.body.get("redirect_uri"), root);
                 assert.equal(request.body.get("code_verifier"), pending.verifier);
                 return { ok: true, json: async () => ({ access_token: pass }) };
@@ -49,11 +79,11 @@ test("both apps keep their own redirect paths, PKCE secrets and login sessions",
         }
         assert.notEqual(modules.farmer.token(), modules.admin.token());
         modules.farmer.signOut();
-        assert.equal(destination, origin + "/farmer/");
+        assert.equal(destination, `${host("farmer")}/`);
         assert.equal(modules.farmer.token(), null);
         assert.notEqual(modules.admin.token(), null, "Farmer logout must preserve the Admin session");
         modules.admin.signOut();
-        assert.equal(destination, origin + "/admin/");
+        assert.equal(destination, `${host("admin")}/`);
     } finally {
         globalThis.fetch = originalFetch;
         delete globalThis.window;
@@ -62,8 +92,8 @@ test("both apps keep their own redirect paths, PKCE secrets and login sessions",
 });
 
 for (const app of ["farmer", "admin"]) {
-    test(`${app} offline cache stays inside its path and preserves the other app's cache`, async () => {
-        const scope = `${origin}/${app}/`;
+    test(`${app} offline cache stays on its own host and preserves the other app's cache`, async () => {
+        const scope = `${host(app)}/`;
         const other = app === "farmer" ? "admin" : "farmer";
         const handlers = {};
         let cached;
@@ -88,11 +118,14 @@ for (const app of ["farmer", "admin"]) {
         for (const url of cached) {
             await fs.access(new URL(`../../${folders[app]}/${url.slice(scope.length) || "index.html"}`, import.meta.url));
         }
+        const scripts = (await fs.readdir(new URL(`../../${folders[app]}/scripts/`, import.meta.url)))
+            .map((file) => `${scope}scripts/${file}`);
+        assert.deepEqual(scripts.filter((url) => !cached.includes(url)), [], "every script is cached for offline use");
         handlers.activate({ waitUntil: (promise) => { pending = promise; } });
         await pending;
         assert.deepEqual(deleted, [`basilcare-${app}-v0`]);
-        for (const pathname of ["/api/me", "/iam/oauth/token", `/${other}/index.html`]) {
-            handlers.fetch({ request: { method: "GET", url: origin + pathname },
+        for (const url of [`${host("api")}/api/me`, `${host("iam")}/oauth/token`, `${host(other)}/index.html`]) {
+            handlers.fetch({ request: { method: "GET", url },
                 respondWith: () => assert.fail("worker intercepted another app or a backend request") });
         }
         handlers.fetch({ request: { method: "GET", url: scope + "pages/welcome.html" },

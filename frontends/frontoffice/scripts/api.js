@@ -1,8 +1,9 @@
 // Calls to the BasilCare REST API with the signed-in user's token.
 import { token } from "./auth.js";
+import { API } from "./config.js";
 
-// WildFly serves both PWAs and the API on the same origin, in development and production.
-export const API = "/api";
+// https://api.<domain>/api: WildFly serves the API on its own host, in development and production.
+export { API };
 
 export class ApiError extends Error {
     constructor(status, body) {

@@ -2,21 +2,21 @@
 # Start the whole BasilCare platform on this computer (macOS, Linux or Windows Git Bash).
 # Only Docker Desktop is required: Java, Maven, Node and Python are NOT needed.
 #
-#   bash start.sh                  # download the published images and start everything
-#   bash start.sh --build          # build the WildFly image from this checkout instead
+#   bash start.sh                  # build the WildFly image (latest WildFly release) and start everything
 #   bash start.sh --no-simulator   # without the virtual Raspberry Pi
 #   bash stop.sh                   # stop (bash stop.sh --reset also deletes the data)
 #
-# The first run creates deploy/.env with random secrets, asks to add the site's name to the
+# The first run creates deploy/.env with random secrets, asks to add the site's names to the
 # hosts file, and offers to trust the self-signed HTTPS certificate (each step needs your password).
+# Like the server, only WildFly is reachable from the network (ports 80 and 443).
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUILD=0
+DOMAIN=basilcare.test
+NAMES="farmer.$DOMAIN admin.$DOMAIN api.$DOMAIN iam.$DOMAIN"
 SIMULATOR=1
 for arg in "$@"; do
     case "$arg" in
-        --build) BUILD=1 ;;
         --no-simulator) SIMULATOR=0 ;;
         -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
         *) echo "unknown option $arg (see: bash start.sh --help)"; exit 2 ;;
@@ -58,28 +58,25 @@ if [ ! -f deploy/.env ]; then
 else
     echo "using the existing deploy/.env"
 fi
-HOST="$(env_value TLS_HOSTNAME)"; HOST="${HOST:-basilcare.test}"
-PORT="$(env_value HTTPS_PORT)"; PORT="${PORT:-443}"
-ORIGIN="https://$HOST"; [ "$PORT" = 443 ] || ORIGIN="$ORIGIN:$PORT"
-if [ "$(env_value PUBLIC_ORIGIN)" != "$ORIGIN" ]; then
-    echo "WARNING: PUBLIC_ORIGIN in deploy/.env is '$(env_value PUBLIC_ORIGIN)', expected '$ORIGIN'."
-    echo "         Sign-in redirects will not work until you correct it and run start.sh again."
-fi
 
-say "Hosts file ($HOST -> 127.0.0.1)"
+say "Hosts file ($NAMES -> 127.0.0.1)"
 if [ "$OS" = windows ]; then HOSTS_FILE=/c/Windows/System32/drivers/etc/hosts; else HOSTS_FILE=/etc/hosts; fi
-if grep -Eq "^[[:space:]]*127\.0\.0\.1[[:space:]]+([^#]*[[:space:]])?$HOST([[:space:]]|$)" "$HOSTS_FILE"; then
+missing=""
+for name in $NAMES; do
+    grep -Eq "^[[:space:]]*127\.0\.0\.1[[:space:]]+([^#]*[[:space:]])?$name([[:space:]]|$)" "$HOSTS_FILE" || missing="$missing $name"
+done
+if [ -z "$missing" ]; then
     echo "already present in $HOSTS_FILE"
 elif [ "$OS" = windows ]; then
-    echo "Missing. Add this line to C:\\Windows\\System32\\drivers\\etc\\hosts (as administrator):"
-    echo "    127.0.0.1  $HOST"
+    echo "Missing:$missing. Add this line to C:\\Windows\\System32\\drivers\\etc\\hosts (as administrator):"
+    echo "    127.0.0.1  $NAMES"
     if ask "Open an administrator prompt that adds it now?"; then
-        powershell.exe -NoProfile -Command "Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -Command Add-Content -Path C:\Windows\System32\drivers\etc\hosts -Value ''127.0.0.1  $HOST'''"
+        powershell.exe -NoProfile -Command "Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -Command Add-Content -Path C:\Windows\System32\drivers\etc\hosts -Value ''127.0.0.1  $NAMES'''"
     fi
 else
-    echo "Missing. It is needed so the browser can open $ORIGIN."
-    if ask "Add '127.0.0.1  $HOST' to $HOSTS_FILE now (sudo)?"; then
-        printf '127.0.0.1  %s\n' "$HOST" | sudo tee -a "$HOSTS_FILE" >/dev/null
+    echo "Missing:$missing. The browser needs them to open https://farmer.$DOMAIN."
+    if ask "Add '127.0.0.1  $NAMES' to $HOSTS_FILE now (sudo)?"; then
+        printf '127.0.0.1  %s\n' "$NAMES" | sudo tee -a "$HOSTS_FILE" >/dev/null
         [ "$OS" = mac ] && sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder 2>/dev/null || true
     fi
 fi
@@ -87,37 +84,26 @@ fi
 COMPOSE=(docker compose -f deploy/compose.yaml)
 [ "$SIMULATOR" = 1 ] && COMPOSE+=(--profile demo)
 
-if [ "$BUILD" = 1 ]; then
-    say "Building the WildFly image from this checkout (a few minutes the first time)"
-    "${COMPOSE[@]}" build wildfly
-else
-    say "Downloading the published images"
-    "${COMPOSE[@]}" pull || true
-    IMAGE="$("${COMPOSE[@]}" config --images | grep basilcare-wildfly | head -n 1)"
-    if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-        echo "Could not download $IMAGE; building it from this checkout instead."
-        "${COMPOSE[@]}" build wildfly
-    fi
-fi
+say "Building the WildFly image with the latest WildFly release (a few minutes the first time)"
+"${COMPOSE[@]}" build --pull wildfly
 
 say "Starting the stack"
 "${COMPOSE[@]}" up -d --no-build --remove-orphans
 
-say "Waiting for WildFly (first start takes about a minute)"
-if ! bash deploy/wait_ready.sh "https://localhost:$PORT" 60; then
+say "Waiting for WildFly (the first start takes one or two minutes)"
+if ! bash deploy/wait_ready.sh "$DOMAIN" 80; then
     echo "Last log lines:"
     "${COMPOSE[@]}" logs --tail 60 wildfly
     exit 1
 fi
-curl -kfsS "https://localhost:$PORT/api/health"; echo
 
 say "HTTPS certificate"
 mkdir -p deploy/certs
 "${COMPOSE[@]}" cp wildfly:/opt/jboss/wildfly/certs/basilcare.crt deploy/certs/basilcare.crt >/dev/null
-echo "self-signed certificate for $HOST saved to deploy/certs/basilcare.crt"
+echo "self-signed certificate for $NAMES saved to deploy/certs/basilcare.crt"
 case "$OS" in
     mac)
-        if security verify-cert -q -c deploy/certs/basilcare.crt -p ssl -s "$HOST" >/dev/null 2>&1; then
+        if security verify-cert -q -c deploy/certs/basilcare.crt -p ssl -s "farmer.$DOMAIN" >/dev/null 2>&1; then
             echo "already trusted by macOS"
         elif ask "Trust it in the macOS keychain, so browsers show no warning and the PWAs can be installed (sudo)?"; then
             sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain deploy/certs/basilcare.crt
@@ -137,11 +123,11 @@ cat <<EOF
 
 BasilCare is running.
 
-  Farmer app         $ORIGIN/farmer/
-  Administrator app  $ORIGIN/admin/
-  Start page         $ORIGIN/
-  API health         $ORIGIN/api/health
-  Node-RED editor    http://localhost:1880
+  Farmer app         https://farmer.$DOMAIN/
+  Administrator app  https://admin.$DOMAIN/
+  API health         https://api.$DOMAIN/api/health
+  IAM public keys    https://iam.$DOMAIN/jwk
+  Node-RED editor    http://localhost:1880   (this computer only)
 
   Administrator login:  admin / $(env_value ADMIN_PASSWORD)
   (set when the database is first created; after "bash stop.sh --reset" a new start uses it again)

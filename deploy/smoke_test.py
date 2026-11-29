@@ -9,10 +9,11 @@ Checks, against a real WildFly + MongoDB + Mosquitto + Node-RED + simulator:
   6. an unsafe pump command (too long) is rejected by the safety policy and audited
 
 Usage (stack running, simulator started with --fault ph-drift on basil-sim-01):
-    python deploy/smoke_test.py [--api https://basilcare.test] [--password change-me-now]
+    python deploy/smoke_test.py [--domain basilcare.test] [--password change-me-now]
 
-The stack's self-signed certificate is trusted through --cafile (default: deploy/certs/basilcare.crt,
-which start.sh copies out of the WildFly container).
+WildFly serves each part on its own host: api.<domain>, iam.<domain>, admin.<domain> (deploy/wildfly).
+The laptop's self-signed certificate is trusted through --cafile (default: deploy/certs/basilcare.crt,
+which start.sh copies out of the WildFly container); a server's Let's Encrypt one needs no --cafile.
 
 Standard library only, so it runs anywhere Python 3.10+ is installed.
 """
@@ -31,7 +32,7 @@ import urllib.request
 
 DEVICE = "basil-sim-01"
 CLIENT = "basilcare-pwa-admin"
-DEFAULT_BASE = "https://basilcare.test"
+DEFAULT_DOMAIN = "basilcare.test"
 DEFAULT_CAFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "basilcare.crt")
 SSL_CONTEXT = None
 
@@ -50,6 +51,24 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def fetch(method, url, headers=None, data=None):
+    """One request, redirects not followed: (status, response headers, body text).
+    A GET/OPTIONS whose connection is dropped before any answer is tried once more (seen once in
+    about twenty runs, just after WildFly reloaded); any HTTP status, certificate or POST error is final."""
+    request = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+    opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=SSL_CONTEXT))
+    for attempt in (1, 2):
+        try:
+            with opener.open(request, timeout=15) as response:
+                return response.status, response.headers, response.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read().decode()
+        except ConnectionResetError:
+            if attempt == 2 or method not in ("GET", "OPTIONS"):
+                raise
+            time.sleep(1)
+
+
 def call(method, url, token=None, body=None, form=None, expect=None):
     headers = {}
     data = None
@@ -61,13 +80,8 @@ def call(method, url, token=None, body=None, form=None, expect=None):
     if form is not None:
         headers["Content-Type"] = "application/x-www-form-urlencoded"
         data = urllib.parse.urlencode(form).encode()
-    request = urllib.request.Request(url, data=data, method=method, headers=headers)
-    opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=SSL_CONTEXT))
-    try:
-        with opener.open(request, timeout=15) as response:
-            status, text, location = response.status, response.read().decode(), response.headers.get("Location")
-    except urllib.error.HTTPError as error:
-        status, text, location = error.code, error.read().decode(), error.headers.get("Location")
+    status, response_headers, text = fetch(method, url, headers, data)
+    location = response_headers.get("Location")
     if expect and status not in expect:
         raise AssertionError(f"{method} {url} -> {status} (expected {expect}): {text[:300]}")
     try:
@@ -77,18 +91,20 @@ def call(method, url, token=None, body=None, form=None, expect=None):
     return status, payload, location
 
 
-def sign_in(api, password, redirect=None):
-    redirect = redirect or api.rstrip("/") + "/admin/"
+def sign_in(domain, password):
+    """Signs in as admin like the Admin PWA (https://admin.<domain>/) and returns the access token."""
+    iam = f"https://iam.{domain}"
+    redirect = f"https://admin.{domain}/"
     verifier = secrets.token_urlsafe(32)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     query = urllib.parse.urlencode({
         "client_id": CLIENT, "redirect_uri": redirect, "response_type": "code",
         "code_challenge": challenge, "code_challenge_method": "S256",
         "scope": "resource.read resource.write", "state": "smoke"})
-    status, _, location = call("POST", f"{api}/iam/login?{query}",
+    status, _, location = call("POST", f"{iam}/login?{query}",
                                form={"username": "admin", "password": password}, expect={303})
     code = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)["code"][0]
-    _, token, _ = call("POST", f"{api}/iam/oauth/token", expect={200}, form={
+    _, token, _ = call("POST", f"{iam}/oauth/token", expect={200}, form={
         "grant_type": "authorization_code", "code": code, "client_id": CLIENT,
         "redirect_uri": redirect, "code_verifier": verifier})
     return token["access_token"]
@@ -110,15 +126,14 @@ def step(text):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--api", default=DEFAULT_BASE)
+    parser.add_argument("--domain", default=DEFAULT_DOMAIN, help="farmer., admin., api. and iam.<domain>")
     parser.add_argument("--cafile", default=DEFAULT_CAFILE, help="certificate to trust for HTTPS")
     parser.add_argument("--password", default="change-me-now", help="ADMIN_PASSWORD of the IAM")
-    parser.add_argument("--redirect-uri", help="Registered Admin return URL if different from --api/admin/")
     args = parser.parse_args()
-    api = args.api.rstrip("/")
+    api = f"https://api.{args.domain}"
     trust(args.cafile)
 
-    token = sign_in(api, args.password, args.redirect_uri)
+    token = sign_in(args.domain, args.password)
     step("signed in as admin (authorization code + PKCE)")
 
     status, _, _ = call("POST", f"{api}/api/devices", token,

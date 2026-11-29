@@ -1,62 +1,94 @@
-# Production stack (what start.sh runs): docker compose -f deploy/compose.yaml up -d
+# Laptop stack (what start.sh runs): docker compose -f deploy/compose.yaml up -d
+# It reproduces the server (deploy/linux): WildFly is the only service reachable from the network,
+# on ports 80 and 443, with one host per part (farmer., admin., api. and iam.basilcare.test, see
+# deploy/wildfly). Everything else listens on this computer only (127.0.0.1) or not at all.
 # Live-editing the code: add -f deploy/compose.dev.yaml (mounts local WARs and frontends).
-# Values like ${INGEST_KEY:-dev-ingest-key} come from deploy/.env (copy .env.example);
-# the text after ":-" is a development default only. Production values are never committed.
+# Values like ${INGEST_KEY:-dev-ingest-key} come from deploy/.env (start.sh creates it from
+# .env.example); the text after ":-" is a development default only.
 name: basilcare
+
+x-wildfly-image: &wildfly-image
+  image: basilcare-wildfly:local
+  build:
+    context: ..
+    dockerfile: deploy/wildfly/Dockerfile   # base image: the latest WildFly release (start.sh builds with --pull)
 
 services:
   mongodb:
     image: mongo:7.0
-    ports: ["127.0.0.1:${MONGO_PORT:-27017}:27017"]   # this machine only, for MongoDB Compass
+    ports: ["127.0.0.1:${MONGO_PORT:-27017}:27017"]   # this computer only, for MongoDB Compass
     volumes: [mongo-data:/data/db]
 
   mosquitto:
     image: eclipse-mosquitto:2.0.20
-    ports: ["1883:1883"]
+    # This computer only. While a real Raspberry Pi on your network connects to this laptop, set
+    # MQTT_BIND=0.0.0.0 in deploy/.env. The server uses MQTT over TLS on 8883 instead (deploy/linux).
+    ports: ["${MQTT_BIND:-127.0.0.1}:1883:1883"]
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro   # anonymous + persistence (development)
       - mosquitto-data:/mosquitto/data      # sessions and queued messages survive a broker restart
 
+  certs:
+    # Runs once before WildFly and Node-RED: the self-signed certificate for farmer/admin/api/iam.basilcare.test
+    # and the JVM truststore (deploy/wildfly/dev-cert.sh), kept in a volume so browsers trust it only once.
+    <<: *wildfly-image
+    command: ["bash", "/opt/jboss/wildfly/hosting/dev-cert.sh", "/opt/jboss/wildfly/certs/basilcare.p12", "basilcare.test"]
+    environment:
+      TLS_KEYSTORE_PASSWORD: ${TLS_KEYSTORE_PASSWORD:-changeit}
+    volumes: [wildfly-certs:/opt/jboss/wildfly/certs]
+
   nodered:
     image: nodered/node-red:4.0.9
-    ports: ["1880:1880"]                    # editor: http://localhost:1880
+    ports: ["127.0.0.1:1880:1880"]          # editor: http://localhost:1880, this computer only
     environment:
       TZ: Africa/Tunis                      # local time in the Node-RED log
       MQTT_HOST: mosquitto                  # used by the flow's broker node: ${MQTT_HOST}
       MQTT_PORT: "1883"
-      API_URL: http://wildfly:8080/api      # where checked messages are sent (/api/ingest/...)
+      API_URL: https://api.basilcare.test/api/        # checked messages go to WildFly, as on the server
+      NODE_EXTRA_CA_CERTS: /certs/basilcare.crt       # trusts the laptop's self-signed certificate
       INGEST_KEY: ${INGEST_KEY:-dev-ingest-key}                     # must equal the API's
       NODE_RED_CREDENTIAL_SECRET: ${NODE_RED_CREDENTIAL_SECRET:-}   # empty in development
       NODE_RED_ADMIN_HASH: ${NODE_RED_ADMIN_HASH:-}                 # empty = editor without login
     volumes:
       - ../iot/node-red:/data               # Deploy in the editor saves to the repository's flows.json
-    depends_on: [mosquitto]
+      - wildfly-certs:/certs:ro
+    depends_on:
+      mosquitto: { condition: service_started }
+      # Started once WildFly serves the API with its hosts configured: a retained device status sent
+      # earlier would otherwise be retried against an unconfigured WildFly and dropped.
+      wildfly: { condition: service_healthy }
 
   wildfly:
-    # Published by .github/workflows/release.yml for Intel and Apple Silicon. "build" lets the
-    # same service be built from this checkout instead (docker compose build wildfly).
-    image: ${BASILCARE_IMAGE:-ghcr.io/karrayaziz/basilcare-wildfly}:${BASILCARE_VERSION:-latest}
-    build:
-      context: ..
-      dockerfile: deploy/wildfly/Dockerfile
+    <<: *wildfly-image
     ports:
-      - "${HTTPS_PORT:-443}:8443"            # https://basilcare.test (TLS_HOSTNAME in the hosts file)
-      - "127.0.0.1:8080:8080"                # plain HTTP for local health checks only
+      - "80:80"                             # redirected to HTTPS by the course scripts
+      - "443:443"                           # https://farmer.basilcare.test, admin., api., iam.
+    networks:
+      default:
+        # The other containers (and the API itself, for the IAM keys) reach WildFly by its public names.
+        aliases: [farmer.basilcare.test, admin.basilcare.test, api.basilcare.test, iam.basilcare.test]
     environment:
       TZ: Africa/Tunis                       # offsets in API timestamps (+01:00)
       JNOSQL_MONGODB_HOST: mongodb:27017     # overrides jnosql.mongodb.host
       MQTT_BROKER_URL: tcp://mosquitto:1883  # the API publishes pump commands
       INGEST_KEY: ${INGEST_KEY:-dev-ingest-key}   # Node-RED -> API service key
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-now}
-      TENANT_FARMER_REDIRECT: ${PUBLIC_ORIGIN:-https://basilcare.test}/farmer/
-      TENANT_ADMIN_REDIRECT: ${PUBLIC_ORIGIN:-https://basilcare.test}/admin/
-      CORS_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:-https://basilcare.test}
-      TLS_HOSTNAME: ${TLS_HOSTNAME:-basilcare.test}            # name in the self-signed certificate
       TLS_KEYSTORE_PASSWORD: ${TLS_KEYSTORE_PASSWORD:-changeit}
-      BASILCARE_HOSTING_PROPERTIES: /opt/jboss/wildfly/hosting/pwas-${HOSTING_ENV:-prod}.properties
+      # The IAM redirects and the IAM key address default to basilcare.test (microprofile-config.properties).
     volumes:
-      - wildfly-certs:/opt/jboss/wildfly/certs   # keystore survives container replacement
-    depends_on: [mongodb, mosquitto]
+      - wildfly-certs:/opt/jboss/wildfly/certs
+    healthcheck:
+      # Healthy once api.basilcare.test answers with our certificate, i.e. the host scripts are applied.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "--cacert", "/opt/jboss/wildfly/certs/basilcare.crt",
+             "--resolve", "api.basilcare.test:443:127.0.0.1", "https://api.basilcare.test/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+    depends_on:
+      mongodb: { condition: service_started }
+      mosquitto: { condition: service_started }
+      certs: { condition: service_completed_successfully }
 
   simulator:
     # Optional virtual Raspberry Pi for demos without hardware:

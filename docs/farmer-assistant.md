@@ -3,7 +3,7 @@
 After this PR is merged, build the latest main and launch it yourself:
 
 ```bash
-bash start.sh --build
+bash start.sh
 ```
 
 Keep `GEMINI_API_KEY` in the ignored `deploy/.env`. The launch script adds a dedicated
@@ -15,7 +15,7 @@ If you update only the assistant's Python source while the stack is already runn
 `docker compose -f deploy/compose.yaml restart assistant`; rebuilding only WildFly will
 not reload Python modules in an existing assistant process.
 
-Open `https://www.basilcare.test/`, sign in, then choose **Assistant**. Try “Comment dois-je
+Open `https://farmer.basilcare.test/`, sign in, then choose **Assistant**. Try “Comment dois-je
 tailler le basilic ?” Gemini receives all five public notes as context and writes an answer
 in the question's language, with saved source links. No chat box is
 added to the Admin website. An Admin can use the Farmer website, as before.
@@ -38,6 +38,11 @@ If it is unavailable, check your Gemini project quota/key and that both containe
 the same dedicated service key. Don't paste secret values or full Compose config into
 issues. Service ports stay internal; no Python port should be published. The complete
 technical contract, limits and privacy behavior are in `iot/ai/service/README.md`.
+
+On the server ([deploy](../deploy/README.md)) the assistant runs as the `basilcare-assistant` systemd
+service on `127.0.0.1:8090` (unprivileged, read-only, same limits as in Compose), installed and restarted by
+`deploy/linux/deploy.sh`. Its keys go in `/etc/basilcare/basilcare.conf` (`ASSISTANT_SERVICE_KEY`,
+`GEMINI_API_KEY`, `GEMINI_MODEL`); `configure.sh` gives the service key and the local address to WildFly.
 
 Development verification uses isolated HTTP fixtures, offline provider mocks and hosting
 CI browser checks. No production stack or real model service was started by the agent

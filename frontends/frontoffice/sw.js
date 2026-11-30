@@ -1,8 +1,8 @@
 // Cache the app shell so the PWA opens offline. Change the name to force an update.
-const CACHE = "basilcare-farmer-v9";
+const CACHE = "basilcare-farmer-v10";
 const SHELL = [
     "./", "index.html", "styles/main.css", "scripts/app.js", "scripts/auth.js",
-    "scripts/assistant.js", "pages/assistant.html", "scripts/api.js", "scripts/view.js", "scripts/dashboard.js", "manifest.webmanifest",
+    "scripts/config.js", "scripts/assistant.js", "pages/assistant.html", "scripts/api.js", "scripts/view.js", "scripts/dashboard.js", "manifest.webmanifest",
     "pages/welcome.html", "pages/dashboard.html", "pages/about.html", "images/icon.svg",
 ].map((file) => new URL(file, self.registration.scope).href);
 
@@ -17,7 +17,8 @@ self.addEventListener("activate", (event) => {
 });
 
 // Network first (fresh data when online), cache as fallback (offline).
-// API answers are never served from the cache: old readings must not look live (scope §2.3).
+// Only this app's own files are handled: the API and the IAM are other hosts (api., iam.<domain>),
+// so their answers are never served from the cache and old readings never look live (scope §2.3).
 self.addEventListener("fetch", (event) => {
     if (event.request.method !== "GET" || !event.request.url.startsWith(self.registration.scope)) return;
     event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));

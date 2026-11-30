@@ -1,5 +1,5 @@
 @startuml deployment
-title BasilCare AI - deployment (scope sections 4 and 6)
+title BasilCare AI - deployment (scope sections 4 and 6, ADR 0006)
 skinparam nodesep 40
 skinparam ranksep 50
 
@@ -10,19 +10,21 @@ node "Raspberry Pi 4 B (8 GB)\nRaspberry Pi OS 64-bit" as Pi {
   Edge --> Outbox
   Edge --> Model
 }
+cloud "Gemini API\n(Google, outside the VM)" as Gemini
 node "Sensors, camera,\nrelay + pump" as HW
 HW -- Pi : I2C, 1-Wire, GPIO, CSI
 
-cloud "Cloud IaaS VM (Docker Compose)" as VM {
-  node "Reverse proxy\n(TLS 443)" as Proxy
-  node "Mosquitto 2.0\n(TLS 8883, ACL,\npersistence)" as Broker
-  node "Node-RED 4.0\ningestion flow" as NodeRed
-  node "WildFly 42\n(Jakarta EE 11, Java 25)" as WildFly {
-    artifact "iam.war" as IAM
-    artifact "api.war" as API
+cloud "Cloud IaaS VM: Ubuntu 24.04, no Docker\nfirewall: 22, 80, 443, 8883 only" as VM {
+  node "WildFly (latest release, systemd)\nJakarta EE 11, Java 25\n:443 Let's Encrypt, :80 redirects" as WildFly {
+    artifact "farmer.<domain>\nFarmer PWA files" as FH
+    artifact "admin.<domain>\nAdmin PWA files" as AH
+    artifact "api.<domain>\napi-1.0.war" as API
+    artifact "iam.<domain>\niam-1.0.war" as IAM
   }
-  database "MongoDB 7" as Mongo
-  node "ai-service\n(RAG, MCP, LLMOps)\nplanned" as AIS
+  node "Mosquitto 2.0\n:8883 TLS, one login per device, ACL\n127.0.0.1:1883 for API and Node-RED" as Broker
+  node "Node-RED 4.0 ingestion flow\nheadless: no port" as NodeRed
+  database "MongoDB 8\n127.0.0.1" as Mongo
+  node "farmer assistant (Python)\n127.0.0.1:8090, systemd\n(MCP tools planned)" as AIS
 }
 
 node "Phones / laptops" as Phone {
@@ -30,20 +32,24 @@ node "Phones / laptops" as Phone {
   artifact "Admin PWA" as PA
 }
 
-Edge --> Broker : MQTT QoS 1\nbasilcare/v1/{device}/...
+Edge --> Broker : MQTT over TLS, QoS 1\nbasilcare/v1/{device}/...
 Broker --> NodeRed : MQTT, persistent session
-NodeRed --> API : HTTP POST /api/ingest/*\nX-Ingest-Key
+NodeRed --> API : HTTPS POST /api/ingest/*\nX-Ingest-Key
 API --> Broker : MQTT pump/cmd\n(only the API publishes it)
 API --> Mongo
 IAM --> Mongo
-API ..> IAM : JWKS (Ed25519 public keys)
-PF --> Proxy : HTTPS
-PA --> Proxy : HTTPS
-Proxy --> WildFly : /iam, /api
-AIS --> API : REST, user's token\n(MCP tools)
+API ..> IAM : JWKS https://iam.<domain>/jwk
+PF --> FH : HTTPS
+PF --> API : HTTPS (CORS)
+PA --> AH : HTTPS
+PA --> API : HTTPS (CORS)
+PF ..> IAM : sign-in (PKCE)
+API --> AIS : HTTP, service key\n(/api/assistant/ask)
+AIS --> Gemini : HTTPS, API key
 
 note bottom of VM
-  Code: git clone, then git pull + deploy/deploy.sh.
-  Secrets only in deploy/.env (never committed).
+  Code: GitHub Actions "Deploy" -> scp/ssh -> deploy/linux/deploy.sh:
+  latest WildFly installed if newer, the course's host scripts applied.
+  Secrets only in /etc/basilcare (never committed).
 end note
 @enduml

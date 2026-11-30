@@ -1,0 +1,6 @@
+# Laptop: the WildFly container of deploy/compose.yaml (deploy/wildfly/start.sh).
+# Admin app (Back Office) on its own virtual host: frontends/backoffice is published to host.path.
+host.path=/var/opt/wildfly/www/admin
+host.aliases=admin.basilcare.test
+host.key=admin
+host.domains=basilcare.test

@@ -1,14 +1,11 @@
 # Frontoffice — Farmer PWA
 
-Served by WildFly at <https://www.basilcare.test/>. Start the Compose stack as documented
+Served by WildFly at <https://farmer.basilcare.test/> (its own virtual host, `add-host` configuration). Start the Compose stack as documented
 in [deploy/](../../deploy/README.md); no separate frontend server is required.
 
-API requests go to `https://api.basilcare.test/api`, and sign-in/signup use
-`https://iam.basilcare.test/iam`. Login returns to this app's root. Custom base domains
-and HTTPS ports are derived from the frontend URL.
-
-Login storage and offline caches stay on this app's origin. Backend endpoints enforce
-roles and explicitly allow the two frontend origins through CORS.
+The app calls `https://api.<domain>/api` and `https://iam.<domain>` ([`scripts/config.js`](scripts/config.js)
+derives them from its own host name), returns to `https://farmer.<domain>/` after login, and keeps its token, PKCE verifier, installed-app scope and offline cache separate from
+the Admin app. Backend endpoints still enforce the actual role permissions.
 
 The **Assistant** route requires sign-in and calls the protected `/api/assistant/ask`
 endpoint. It displays plain answer text and approved source links. The Gemini key is

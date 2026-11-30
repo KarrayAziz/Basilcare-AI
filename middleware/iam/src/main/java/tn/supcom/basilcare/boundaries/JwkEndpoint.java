@@ -8,7 +8,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import tn.supcom.basilcare.security.JwtIssuer;
 
-/** GET /iam/jwk: the public key(s) other services use to verify our tokens. */
+/** GET /jwk (https://iam.&lt;domain&gt;/jwk): the public key(s) other services use to verify our tokens. */
 @Path("jwk")
 public class JwkEndpoint {
 

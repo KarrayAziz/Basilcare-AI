@@ -5,8 +5,8 @@
 services:
   wildfly:
     volumes:
-      - ../middleware/iam/target/iam.war:/opt/jboss/wildfly/standalone/deployments/iam.war:ro
-      - ../middleware/api/target/api.war:/opt/jboss/wildfly/standalone/deployments/api.war:ro
+      - ../middleware/iam/target/iam-1.0.war:/opt/jboss/wildfly/standalone/deployments/iam-1.0.war:ro
+      - ../middleware/api/target/api-1.0.war:/opt/jboss/wildfly/standalone/deployments/api-1.0.war:ro
       - ./wildfly:/opt/jboss/wildfly/hosting:ro
-      - ../frontends/frontoffice:/opt/jboss/wildfly/frontends/farmer:ro
-      - ../frontends/backoffice:/opt/jboss/wildfly/frontends/admin:ro
+      - ../frontends/frontoffice:/var/opt/wildfly/www/farmer:ro
+      - ../frontends/backoffice:/var/opt/wildfly/www/admin:ro

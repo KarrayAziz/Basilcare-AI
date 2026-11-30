@@ -1,0 +1,95 @@
+name: Deploy
+
+# Builds and tests everything, then deploys to the server over SSH with deploy/linux/deploy.sh.
+# Each run looks up the latest WildFly release; when it is newer than the server's, deploy.sh installs it
+# and applies the WildFly host scripts again. The previous release stays on the server: to roll back,
+# run this workflow with wildfly_version set to it.
+# Needs the repository secrets VM_HOST, VM_USER and VM_SSH_KEY (optional VM_KNOWN_HOSTS), see deploy/README.md.
+# Started by hand (Actions > Deploy > Run workflow). To deploy every merge, add "push: branches: [main]" under "on:".
+on:
+  workflow_dispatch:
+    inputs:
+      hosts:
+        description: Apply the WildFly host scripts again (automatic on a new WildFly release or a first deployment)
+        type: boolean
+        default: false
+      wildfly_version:
+        description: WildFly release to run ("latest", or e.g. 41.0.1.Final to roll back)
+        type: string
+        default: latest
+
+concurrency: deploy
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+
+      # Node.js only runs the frontend and flow tests here; the server never serves anything with it.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Test the PWAs and the Node-RED flow
+        run: node --test "frontends/frontoffice/test/*.mjs" "frontends/backoffice/test/*.js" "iot/node-red/test/*.test.js"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"   # as on Ubuntu 24.04, where the assistant runs
+      - name: Test the farmer assistant
+        run: python -m unittest discover -s iot/ai/service/tests
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: "**/pom.xml"
+      - name: Build and test the IAM and the API
+        run: |
+          mvn --batch-mode --no-transfer-progress --file middleware/iam/pom.xml verify
+          mvn --batch-mode --no-transfer-progress --file middleware/api/pom.xml verify
+
+      - name: WildFly release to run
+        id: wildfly
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.wildfly_version }}
+        run: |
+          if [ "$REQUESTED" = latest ]; then version=$(bash deploy/wildfly/latest-version.sh); else version=$REQUESTED; fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.Final$ ]] || { echo "Not a final WildFly release: '$version'"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "WildFly release: $version" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Assemble the release
+        run: |
+          bash deploy/assemble-release.sh release
+          tar czf release.tgz -C release .
+
+      - name: Copy to the server and deploy
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+          HOSTS_FLAG: ${{ inputs.hosts && '--hosts' || '' }}
+          WILDFLY_VERSION: ${{ steps.wildfly.outputs.version }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$VM_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$VM_HOST" > ~/.ssh/known_hosts
+          fi
+          ssh_opts="-i $HOME/.ssh/deploy_key -o StrictHostKeyChecking=yes"
+          scp $ssh_opts release.tgz "$VM_USER@$VM_HOST:/tmp/basilcare-release.tgz"
+          ssh $ssh_opts "$VM_USER@$VM_HOST" "set -e
+            rm -rf /tmp/basilcare-release && mkdir /tmp/basilcare-release
+            tar xzf /tmp/basilcare-release.tgz -C /tmp/basilcare-release
+            sudo bash /tmp/basilcare-release/deploy/linux/deploy.sh $HOSTS_FLAG --wildfly-version $WILDFLY_VERSION /tmp/basilcare-release"

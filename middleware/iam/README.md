@@ -1,14 +1,15 @@
 # BasilCare IAM
 
 Account registration, email activation, OAuth authorization-code login with PKCE,
-and Ed25519 access tokens. The deployment is `iam.war` on WildFly.
+and Ed25519 access tokens. The deployment is `iam-1.0.war`, served by WildFly at the root of
+`https://iam.<domain>` (`deploy/wildfly/add-api.cli`).
 
 ## Administrator account management
 
 | Method | Path | Body | Success |
 |---|---|---|---|
-| `DELETE` | `/iam/accounts/{username}` | None | `204` |
-| `PATCH` | `/iam/accounts/{username}` | `role` and/or `active` | `204` |
+| `DELETE` | `/accounts/{username}` | None | `204` |
+| `PATCH` | `/accounts/{username}` | `role` and/or `active` | `204` |
 
 Both endpoints require `Authorization: Bearer <token>` obtained through the Admin
 PWA (`basilcare-pwa-admin`). Tokens are checked for signature, issuer, expiry,
@@ -16,23 +17,23 @@ audience and Admin role. The caller must also still exist as an active Admin in
 MongoDB; a token issued before a demotion, disabling or deletion does not preserve
 account-management privileges.
 
-Examples (development URLs):
+Examples (laptop URLs):
 
 ```bash
 # Promote an already activated user. Roles are case-sensitive: Admin or Farmer.
-curl -i -X PATCH http://localhost:8080/iam/accounts/farmer1 \
+curl -i -X PATCH https://iam.basilcare.test/accounts/farmer1 \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"role":"Admin"}'
 
 # Disable an account. Omitted properties are preserved.
-curl -i -X PATCH http://localhost:8080/iam/accounts/farmer1 \
+curl -i -X PATCH https://iam.basilcare.test/accounts/farmer1 \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"active":false}'
 
 # Delete an account, including your own if another active Admin remains.
-curl -i -X DELETE http://localhost:8080/iam/accounts/admin \
+curl -i -X DELETE https://iam.basilcare.test/accounts/admin \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 

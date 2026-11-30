@@ -1,10 +1,10 @@
 # BasilCare API
 
-Jakarta EE 11 REST API deployed as `api.war` on WildFly. It stores device data, raises incidents, controls the pump safely, and serves the PWAs.
+Jakarta EE 11 REST API deployed as `api-1.0.war` on WildFly. It stores device data, raises incidents, controls the pump safely, and serves the PWAs.
 
 ## Endpoints
 
-Protected endpoints require `Authorization: Bearer <access-token>` with a token issued by the BasilCare IAM. The ingest endpoints use the `X-Ingest-Key` service key instead (Node-RED only, [ADR 0002](../../docs/decisions/0002-ingest-authentication.md)).
+WildFly serves the WAR at the root of its own host (`deploy/wildfly/add-api.cli`), so the paths below are relative to `https://api.<domain>`: for example `https://api.basilcare.test/api/health` on a laptop. Protected endpoints require `Authorization: Bearer <access-token>` with a token issued by the BasilCare IAM. The ingest endpoints use the `X-Ingest-Key` service key instead (Node-RED only, [ADR 0002](../../docs/decisions/0002-ingest-authentication.md)).
 
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
@@ -56,6 +56,7 @@ security/      SecurityFilter (user JWT, roles), IngestKeyFilter (service key)
 | Key | Default | Environment |
 |---|---|---|
 | `jnosql.mongodb.host` | `localhost:27017` | `JNOSQL_MONGODB_HOST` |
+| `jwt.jwks.url` | `https://iam.basilcare.test/jwk` | `JWT_JWKS_URL` (the server: `https://iam.<domain>/jwk`) |
 | `mqtt.broker.url` | `tcp://localhost:1883` | `MQTT_BROKER_URL` (`mqtt.username` and `mqtt.password` optional) |
 | `ingest.key` | *(none: ingestion disabled)* | `INGEST_KEY` |
 | `pump.max.duration.s` / `pump.min.water.level` / `pump.command.ttl.s` | 900 / 20 / 60 | `PUMP_MAX_DURATION_S`, ... |

@@ -34,10 +34,12 @@ The debug nodes at the end are placeholders. The next steps replace them with ca
 
 ```bash
 export MSYS_NO_PATHCONV=1                                          # Git Bash only
-docker compose -f deploy/compose.yaml up -d mosquitto nodered      # from the repository root
+docker compose -f deploy/compose.yaml up -d nodered                # from the repository root
 ```
 
-Open the editor at <http://localhost:1880> and open the debug sidebar (the bug icon, top right). Then start the [simulator](../simulator/README.md), with its virtual environment active:
+Node-RED starts once WildFly is ready (it forwards to `https://api.basilcare.test/api`), so this also
+starts MongoDB, Mosquitto and WildFly. Open the editor at <http://localhost:1880> (published on
+127.0.0.1 only: nobody else on your network can reach it) and open the debug sidebar (the bug icon, top right). Then start the [simulator](../simulator/README.md), with its virtual environment active:
 
 ```bash
 python iot/simulator/simulator.py --fault ph-drift
@@ -58,6 +60,14 @@ docker compose -f deploy/compose.yaml logs nodered        # the invalid message 
 3. Commit `flows.json` with a message that says what changed in the flow.
 
 A changed `settings.js` takes effect after `docker compose -f deploy/compose.yaml restart nodered`.
+
+### On the server
+
+`deploy/linux/deploy.sh` installs `flows.json` and `settings.js` and restarts the `node-red` service.
+There Node-RED runs **headless** (`NODE_RED_HEADLESS=true` in `deploy/linux/node-red.service`): no editor
+and no HTTP port at all, so WildFly stays the only web server reachable from outside. Node-RED reads MQTT
+on `127.0.0.1:1883` and calls `https://api.<domain>/api/ingest/*`. Change flows on a laptop, commit them,
+and deploy.
 
 ### Tests
 

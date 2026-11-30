@@ -37,7 +37,9 @@ and attribution declaration.
    `sudo systemctl daemon-reload` before restarting the gateway at a suitable time.
 
 The URLs `/farmer/`, `/admin/`, `/api/` and `/iam/`, OAuth client IDs, MQTT topics,
-database names and Compose service names remain unchanged. Existing installed PWAs
+database names and Compose service names remained unchanged by this reorganization.
+(Since [ADR 0006](decisions/0006-wildfly-hosting-and-deployment.md), each part has its own host:
+`farmer.`, `admin.`, `api.` and `iam.<domain>`.) Existing installed PWAs
 do not need a new identity solely because repository directories moved.
 
 This reorganization was assisted by OpenAI Codex: file moves, reference updates,

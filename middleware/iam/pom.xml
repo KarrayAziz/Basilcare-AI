@@ -62,7 +62,8 @@
     </dependencies>
 
     <build>
-        <finalName>iam</finalName>
+        <!-- target/iam-1.0.war: the course's add-api.cli serves ${api.name}-${api.version}.war -->
+        <finalName>iam-1.0</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

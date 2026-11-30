@@ -3,9 +3,9 @@ title Sequence 3 - sign-in with OAuth 2.0 authorization code + PKCE, then a prot
 autonumber
 actor "User" as U
 participant "PWA\n(browser)" as F
-participant "IAM\n/iam/authorize, /login" as A
-participant "IAM\n/iam/oauth/token" as T
-participant "IAM\n/iam/jwk" as K
+participant "IAM (iam.<domain>)\n/authorize, /login" as A
+participant "IAM (iam.<domain>)\n/oauth/token" as T
+participant "IAM (iam.<domain>)\n/jwk" as K
 participant "API\nSecurityFilter" as S
 participant "API resource" as R
 

@@ -1,29 +1,52 @@
-name: WildFly PWA hosting CI
+name: WildFly hosting CI
+
+# Tests the production deployment itself on a fresh Ubuntu runner, with the server's own scripts:
+# deploy/linux/deploy.sh installs WildFly (install-wildfly.sh) and applies the course's host scripts
+# (deploy/wildfly/configure-hosts.sh). It deploys an older WildFly first, then the latest release found
+# on GitHub, so the automatic upgrade is tested too. After each deployment it checks HTTPS, the four hosts
+# (farmer., admin., api., iam.basilcare.test), CORS and both PKCE sign-ins.
+# It also runs every Monday, so a new WildFly release is tested before the next deployment uses it.
+# The only difference from the server: a CI certificate instead of Let's Encrypt.
 
 on:
   pull_request:
-    paths: ["deploy/**", "frontends/frontoffice/**", "frontends/backoffice/**", "middleware/api/**", "middleware/iam/**", "iot/ai/service/**", ".dockerignore", ".github/workflows/hosting-ci.yml"]
+    paths: ["deploy/**", "frontends/frontoffice/**", "frontends/backoffice/**", "middleware/api/**", "middleware/iam/**", "iot/node-red/settings.js", "iot/ai/service/**", ".github/workflows/hosting-ci.yml"]
   push:
     branches: [main]
-    paths: ["deploy/**", "frontends/frontoffice/**", "frontends/backoffice/**", "middleware/api/**", "middleware/iam/**", "iot/ai/service/**", ".dockerignore", ".github/workflows/hosting-ci.yml"]
+    paths: ["deploy/**", "frontends/frontoffice/**", "frontends/backoffice/**", "middleware/api/**", "middleware/iam/**", "iot/node-red/settings.js", "iot/ai/service/**", ".github/workflows/hosting-ci.yml"]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  verify-hosting:
-    # Keep the Chromium dependency installer on a supported, predictable distribution.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      BASE: https://basilcare.test
+  scripts:
+    name: Deployment scripts
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-      - name: Check frontend identity, redirects and cache isolation
-        run: node --test frontends/frontoffice/test/*.mjs frontends/backoffice/test/*.js
+      - name: Shell scripts parse and pass shellcheck
+        run: |
+          scripts=(start.sh stop.sh deploy/*.sh deploy/wildfly/*.sh deploy/linux/*.sh)
+          for f in "${scripts[@]}"; do bash -n "$f"; done
+          shellcheck --severity=warning "${scripts[@]}"
+
+  verify-hosting:
+    name: Deploy like the server and check the hosting
+    # Ubuntu 24.04 like the server, and a supported target for Playwright's Chromium dependencies.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOMAIN: basilcare.test
+      OLDER_WILDFLY: 41.0.1.Final    # any earlier release: the second deployment upgrades from it
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports: ["27017:27017"]
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -34,33 +57,76 @@ jobs:
         run: |
           mvn --batch-mode --no-transfer-progress --file middleware/iam/pom.xml verify
           mvn --batch-mode --no-transfer-progress --file middleware/api/pom.xml verify
-      - name: Build the production WildFly image
-        run: docker compose -p hosting-ci -f deploy/compose.yaml build wildfly
-      - name: Resolve basilcare.test like a laptop's hosts file
-        run: echo "127.0.0.1 basilcare.test www.basilcare.test admin.basilcare.test api.basilcare.test iam.basilcare.test" | sudo tee -a /etc/hosts
-      - name: Start isolated MongoDB and WildFly services
-        run: docker compose -p hosting-ci -f deploy/compose.yaml up -d --no-build --no-deps mongodb wildfly
-      - name: Verify HTTPS, static hosting and PKCE against the self-signed certificate
+
+      - name: Latest WildFly release
+        id: wildfly
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          bash deploy/wait_ready.sh "$BASE"
-          mkdir -p deploy/certs
-          docker compose -p hosting-ci -f deploy/compose.yaml cp wildfly:/opt/jboss/wildfly/certs/basilcare.crt deploy/certs/basilcare.crt
-          python3 deploy/hosting_smoke_test.py --base "$BASE" --cafile deploy/certs/basilcare.crt
-      - name: Verify configuration and certificate survive a restart
+          version=$(bash deploy/wildfly/latest-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Latest WildFly release: $version" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare the runner as install.sh and configure.sh prepare the server
         run: |
-          docker compose -p hosting-ci -f deploy/compose.yaml restart wildfly
-          bash deploy/wait_ready.sh "$BASE"
-          python3 deploy/hosting_smoke_test.py --base "$BASE" --cafile deploy/certs/basilcare.crt
-      - name: Check login and cross-origin requests in Chromium
+          sudo useradd --system --shell /usr/sbin/nologin wildfly
+          echo "127.0.0.1 farmer.$DOMAIN admin.$DOMAIN api.$DOMAIN iam.$DOMAIN" | sudo tee -a /etc/hosts
+          sudo install -d -m 751 /etc/basilcare
+          sudo install -d -m 750 -o root -g wildfly /etc/basilcare/tls /etc/basilcare/wildfly
+          # CI certificate instead of Let's Encrypt, trusted by the system (curl, Python) and by WildFly's JVM
+          sudo env PATH="$PATH" JAVA_HOME="$JAVA_HOME" TLS_KEYSTORE_PASSWORD=ci-keystore \
+            bash deploy/wildfly/dev-cert.sh /etc/basilcare/tls/web.p12 "$DOMAIN"
+          sudo cp /etc/basilcare/tls/web.crt /usr/local/share/ca-certificates/basilcare-ci.crt
+          sudo update-ca-certificates
+          sudo chgrp -R wildfly /etc/basilcare/tls
+          sudo sh -c 'chmod 640 /etc/basilcare/tls/*'   # glob expanded by root: the runner user cannot list this 750 folder
+          printf 'DOMAIN=%s\nKEYSTORE_PASSWORD=ci-keystore\n' "$DOMAIN" | sudo tee /etc/basilcare/basilcare.conf > /dev/null
+          sudo tee /etc/basilcare/wildfly.env > /dev/null <<ENV
+          JAVA_HOME=$JAVA_HOME
+          JAVA_OPTS=-Xmx1g -Djava.net.preferIPv4Stack=true -Djavax.net.ssl.trustStore=/etc/basilcare/tls/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit
+          TLS_KEYSTORE_PASSWORD=ci-keystore
+          JWT_JWKS_URL=https://iam.$DOMAIN/jwk
+          TENANT_FARMER_REDIRECT=https://farmer.$DOMAIN/
+          TENANT_ADMIN_REDIRECT=https://admin.$DOMAIN/
+          ADMIN_PASSWORD=change-me-now
+          INGEST_KEY=ci-ingest-key
+          ENV
+          sudo chgrp wildfly /etc/basilcare/wildfly.env
+          sudo chmod 640 /etc/basilcare/wildfly.env
+
+      - name: Assemble the release (as deploy.yml does)
+        run: bash deploy/assemble-release.sh release
+
+      - name: First deployment, on an older WildFly
+        run: sudo bash release/deploy/linux/deploy.sh --wildfly-version "$OLDER_WILDFLY" release
+      - name: Check the hosting on the older WildFly
+        run: python3 deploy/hosting_smoke_test.py --domain "$DOMAIN" --cafile ""
+
+      - name: Second deployment, which upgrades to the latest WildFly
+        run: |
+          sudo bash release/deploy/linux/deploy.sh --wildfly-version "${{ steps.wildfly.outputs.version }}" release
+          test "$(readlink /opt/wildfly)" = "/opt/wildfly-${{ steps.wildfly.outputs.version }}"
+          test -d "/opt/wildfly-$OLDER_WILDFLY"    # kept for a rollback
+      - name: Check the hosting on the latest WildFly
+        run: python3 deploy/hosting_smoke_test.py --domain "$DOMAIN" --cafile ""
+
+      - name: Third deployment, same release with --hosts (the host scripts can be applied again)
+        run: sudo bash release/deploy/linux/deploy.sh --hosts --wildfly-version "${{ steps.wildfly.outputs.version }}" release
+      - name: Check the hosting again
+        run: python3 deploy/hosting_smoke_test.py --domain "$DOMAIN" --cafile ""
+
+      # Node.js only runs this test tool here; nothing on the server is served by Node.js.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Sign-in, cross-origin requests and the assistant page in Chromium
         run: |
           npm install --prefix /tmp/basilcare-browser --no-save playwright@1.56.1
           /tmp/basilcare-browser/node_modules/.bin/playwright install --with-deps chromium
           NODE_PATH=/tmp/basilcare-browser/node_modules node deploy/browser_hosting_test.cjs
-      - name: Service logs
-        if: always()
+
+      - name: WildFly logs
+        if: failure()
         run: |
-          docker compose -p hosting-ci -f deploy/compose.yaml logs --tail=160 wildfly mongodb
-          docker compose -p hosting-ci -f deploy/compose.yaml exec -T wildfly /opt/jboss/wildfly/bin/jboss-cli.sh --connect --command='/subsystem=undertow/server=default-server:read-resource(recursive=true)' || true
-      - name: Clean up isolated services
-        if: always()
-        run: docker compose -p hosting-ci -f deploy/compose.yaml down --volumes
+          sudo journalctl -u wildfly --no-pager | tail -n 150
+          sudo tail -n 150 /opt/wildfly/standalone/log/server.log || true

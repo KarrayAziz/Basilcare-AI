@@ -1,0 +1,14 @@
+# HTTPS on WildFly's https listener with a PKCS#12 keystore (path in https-<env>.properties):
+#   dev / CI : self-signed certificate made by dev-cert.sh
+#   prod     : the Let's Encrypt certificate, converted by deploy/linux/certbot-deploy-hook.sh
+# The password stays an expression resolved from WildFly's environment (TLS_KEYSTORE_PASSWORD),
+# so it is never written into standalone.xml. Safe to run again: an existing key store is updated.
+set keystorePath=`:resolve-expression(expression=${tls.keystore})`
+if (outcome != success) of /subsystem=elytron/key-store=basilcare-ks:read-resource
+    /subsystem=elytron/key-store=basilcare-ks:add(path=$keystorePath,type=PKCS12,credential-reference={clear-text="${env.TLS_KEYSTORE_PASSWORD}"})
+    /subsystem=elytron/key-manager=basilcare-km:add(key-store=basilcare-ks,credential-reference={clear-text="${env.TLS_KEYSTORE_PASSWORD}"})
+    /subsystem=elytron/server-ssl-context=basilcare-ssc:add(key-manager=basilcare-km,protocols=["TLSv1.3","TLSv1.2"])
+else
+    /subsystem=elytron/key-store=basilcare-ks:write-attribute(name=path,value=$keystorePath)
+end-if
+/subsystem=undertow/server=default-server/https-listener=https:write-attribute(name=ssl-context,value=basilcare-ssc)

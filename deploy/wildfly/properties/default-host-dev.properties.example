@@ -1,0 +1,5 @@
+# Laptop: the WildFly container of deploy/compose.yaml (deploy/wildfly/start.sh).
+# Farmer app (Front Office) on the default host: frontends/frontoffice is published to default.path.
+default.path=/var/opt/wildfly/www/farmer
+default.aliases=farmer.basilcare.test
+default.domains=basilcare.test

@@ -11,5 +11,7 @@ mvn --file middleware/iam/pom.xml verify
 mvn --file middleware/api/pom.xml verify
 ```
 
-The output files remain `middleware/iam/target/iam.war` and
-`middleware/api/target/api.war`; WildFly still exposes `/iam/` and `/api/`.
+The output files are `middleware/iam/target/iam-1.0.war` and
+`middleware/api/target/api-1.0.war` (the course's `add-api.cli` serves `<name>-<version>.war`).
+WildFly serves each one at the root of its own host: `https://iam.<domain>` and
+`https://api.<domain>` (resources under `/api`). CORS is answered by WildFly, not by the WARs.

@@ -1,0 +1,7 @@
+# Server (deploy/linux/deploy.sh replaces your-domain.tld with DOMAIN from /etc/basilcare/basilcare.conf).
+# API virtual host: api-1.0.war is served at the root of api.your-domain.tld (its resources are under /api).
+api.name=api
+api.version=1.0
+api.aliases=api.your-domain.tld
+api.context=basilcare
+api.domains=your-domain.tld

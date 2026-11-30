@@ -1,0 +1,24 @@
+[Unit]
+Description=Node-RED ingestion flow (BasilCare), headless: no editor and no listening port
+After=network-online.target mosquitto.service wildfly.service
+Wants=network-online.target
+
+[Service]
+User=nodered
+Group=nodered
+EnvironmentFile=/etc/basilcare/node-red.env
+# iot/node-red/settings.js: no HTTP server at all, so WildFly stays the only web server.
+# Node-RED only reads MQTT on 127.0.0.1:1883 and calls https://api.<domain>/api/ingest/*.
+Environment=NODE_RED_HEADLESS=true
+WorkingDirectory=/var/lib/basilcare/node-red
+ExecStart=/usr/bin/node-red --userDir /var/lib/basilcare/node-red --settings /var/lib/basilcare/node-red/settings.js
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/basilcare/node-red
+
+[Install]
+WantedBy=multi-user.target

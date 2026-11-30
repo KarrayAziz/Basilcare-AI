@@ -68,8 +68,8 @@
     </dependencies>
 
     <build>
-        <!-- produces target/api.war, deployed at http://host:8080/api -->
-        <finalName>api</finalName>
+        <!-- target/api-1.0.war: the course's add-api.cli serves ${api.name}-${api.version}.war -->
+        <finalName>api-1.0</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

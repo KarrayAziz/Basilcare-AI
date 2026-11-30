@@ -1,4 +1,5 @@
-// Real browser origin/CORS check against the isolated CI stack; no account/device creation.
+// Real browser origin/CORS check against the hosting CI's deployment; no account/device creation.
+// Each part has its own host (deploy/wildfly): farmer., admin., api. and iam.basilcare.test.
 // TLS certificate/hostname validation is covered separately by hosting_smoke_test.py.
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
@@ -7,7 +8,7 @@ const { chromium } = require("playwright");
     const browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     try {
-        for (const [app, host] of [["farmer", "www"], ["admin", "admin"]]) {
+        for (const [app, host] of [["farmer", "farmer"], ["admin", "admin"]]) {
             const page = await context.newPage();
             await page.goto(`https://${host}.basilcare.test/`);
             if (app === "farmer") {
@@ -17,7 +18,7 @@ const { chromium } = require("playwright");
                 assert.equal(anonymous, 401);
             }
             await page.getByRole("button", { name: "Sign in", exact: true }).click();
-            await page.waitForURL("https://iam.basilcare.test/iam/authorize?**");
+            await page.waitForURL("https://iam.basilcare.test/authorize?**");
             await page.locator('[name="username"]').fill("admin");
             await page.locator('[name="password"]').fill("change-me-now");
             await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -40,7 +41,7 @@ const { chromium } = require("playwright");
                 await page.getByRole("status").filter({hasText:"unavailable or busy"}).waitFor();
                 // Test UI rendering with a scripted answer; CI never calls Gemini.
                 await page.route("https://api.basilcare.test/api/assistant/ask", route => route.fulfill({
-                    status:200, contentType:"application/json", headers:{"Access-Control-Allow-Origin":"https://www.basilcare.test"},
+                    status:200, contentType:"application/json", headers:{"Access-Control-Allow-Origin":"https://farmer.basilcare.test"},
                     body:JSON.stringify({status:"answered",answer:"<img src=x onerror=alert(1)> Pinch tips.",
                         citations:[{title:"NC State",url:"https://plants.ces.ncsu.edu/plants/ocimum-basilicum/",text:"Pinch tips."},
                             {title:"Bad link",url:"javascript:alert(1)",text:"ignored"}]})

@@ -16,3 +16,7 @@ deploy/certs/
 
 # database (local datasets)
 database/
+
+# Release assembled by deploy/assemble-release.sh (CI and deploy.yml)
+/release/
+release.tgz

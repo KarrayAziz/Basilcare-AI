@@ -17,7 +17,7 @@ Or open a `.puml` file in VS Code with the "PlantUML" extension (Alt+D previews 
 |---|---|
 | [Use cases](use-cases.svg) ([source](use-cases.puml)) | actors (farmer, administrator, agronomist, the Pi, the AI assistant) and what each one does; planned use cases are marked |
 | [Domain classes](domain-classes.svg) ([source](domain-classes.puml)) | the API's entities and how they map to the IoT Thing / Sensor / Actuator abstractions (scope §7.3) |
-| [Deployment](deployment.svg) ([source](deployment.puml)) | the Pi, the cloud VM (proxy, Mosquitto, Node-RED, WildFly, MongoDB), the phones, and the protocols between them |
+| [Deployment](deployment.svg) ([source](deployment.puml)) | the Pi, the cloud VM (WildFly with one host per part, Mosquitto over TLS, headless Node-RED, MongoDB; only 80, 443 and 8883 open), the phones, and the protocols between them ([ADR 0006](../decisions/0006-wildfly-hosting-and-deployment.md)) |
 | [Sequence 1: telemetry and incident](seq-telemetry-incident.svg) ([source](seq-telemetry-incident.puml)) | a reading from the sensor to the dashboard; duplicate handling; incident raised, cleared, acknowledged, resolved |
 | [Sequence 2: safe pump control](seq-pump-command.svg) ([source](seq-pump-command.puml)) | confirmation, API safety policy, audit before sending, device re-check, automatic stop; includes the rejection case required by the demo (scope §8.4) |
 | [Sequence 3: sign-in](seq-sign-in.svg) ([source](seq-sign-in.puml)) | OAuth 2.0 authorization code + PKCE, then a protected API call |

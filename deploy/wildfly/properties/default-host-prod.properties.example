@@ -1,0 +1,5 @@
+# Server (deploy/linux/deploy.sh replaces your-domain.tld with DOMAIN from /etc/basilcare/basilcare.conf).
+# Farmer app (Front Office) on the default host: frontends/frontoffice is published to default.path.
+default.path=/var/opt/wildfly/www/farmer
+default.aliases=farmer.your-domain.tld
+default.domains=your-domain.tld

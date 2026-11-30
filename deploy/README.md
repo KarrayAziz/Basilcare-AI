@@ -1,53 +1,148 @@
 # deploy
 
-Everything needed to run BasilCare: the Docker Compose stack, the broker configuration, the secrets template, the server scripts and the end-to-end smoke test.
+How BasilCare is deployed. **WildFly serves everything** (both PWAs, the API and the IAM, over HTTPS),
+each part on its own host configured by the course's WildFly scripts, and it is the only web server
+reachable from the Internet. The deployment follows team GreenPilot's kit: WildFly installed on an
+Ubuntu VM, a GitHub Actions workflow that deploys over SSH, Let's Encrypt for HTTPS.
+
+```
+                GitHub Actions (Deploy)                            the VM (Ubuntu 24.04)
+  tests -> WARs + PWAs + scripts -- scp/ssh -->  deploy.sh   WildFly (latest) :80 -> :443   farmer./admin./api./iam.<domain>
+                                                             MongoDB 127.0.0.1:27017
+  Raspberry Pi (basil-pi-01) ---- MQTT over TLS :8883 ---->  Mosquitto (127.0.0.1:1883 for the API and Node-RED)
+                                                             Node-RED, headless (no port): MQTT -> https://api.<domain>/api/ingest
+                                                             farmer assistant 127.0.0.1:8090 (called only by the API) -> Gemini
+```
+
+| Port open on the VM | Who uses it |
+|---|---|
+| 443 | browsers: `https://farmer.<domain>`, `https://admin.<domain>`, `https://api.<domain>/api`, `https://iam.<domain>` (WildFly) |
+| 80 | WildFly, only to redirect to HTTPS (and for Let's Encrypt's check) |
+| 8883 | the Raspberry Pi gateways: MQTT over TLS, one login per device, only its own topics |
+| 22 | SSH (the Deploy workflow; restrict it to your own address in Azure) |
+
+MongoDB, Mosquitto's 1883, WildFly's management port 9990, the farmer assistant (8090) and Node-RED stay on the VM. Node.js never
+serves anything: the PWAs are static files served by WildFly, and Node-RED runs headless (no editor,
+no port). Node.js is only used by CI to test the frontends and the flow.
+
+## Files
 
 | File | Role |
 |---|---|
-| [`compose.yaml`](compose.yaml) | production stack: MongoDB, Mosquitto, Node-RED, the published WildFly image over HTTPS, optional simulator (`--profile demo`) |
-| [`compose.dev.yaml`](compose.dev.yaml) | development override: mounts your local WARs and frontend folders into WildFly |
-| [`wildfly/`](wildfly/README.md) | `Dockerfile` of the image, repeatable CLI configuration (PWAs + HTTPS) and hosting properties |
-| [`wait_ready.sh`](wait_ready.sh) | waits until WildFly serves the API and the IAM keys (used by `start.sh` and CI) |
-| [`mosquitto/mosquitto.conf`](mosquitto/mosquitto.conf) | development broker: anonymous on 1883, **persistence on**, so sessions and queued messages survive a restart |
-| [`.env.example`](.env.example) | the secrets to set in `deploy/.env` (git-ignored): `INGEST_KEY`, `ADMIN_PASSWORD`, Node-RED keys |
-| [`setup.sh`](setup.sh) | one-time preparation of an Ubuntu VM: Docker, `git clone`, random secrets, firewall |
-| [`deploy.sh`](deploy.sh) | `git pull` → build and test both WARs (in a Maven container) → `docker compose up` → health check |
-| [`smoke_test.py`](smoke_test.py) | end-to-end acceptance test of the demo path (scope §8.4), standard library only |
-| [`hosting_smoke_test.py`](hosting_smoke_test.py) | static assets and PKCE redirects for both PWAs; requires only WildFly + MongoDB |
+| [`wildfly/`](wildfly/README.md) | the course's host scripts (`default-host.cli`, `add-host.cli`, `add-api.cli`, unchanged), their `-dev`/`-prod` properties, `configure-hosts.sh`, `latest-version.sh` |
+| [`linux/install.sh`](linux/install.sh) | once: Java 25, the latest WildFly (systemd), MongoDB 8, Mosquitto, Node-RED, certbot, swap on small VMs |
+| [`linux/basilcare.conf.example`](linux/basilcare.conf.example) | the server settings (domain, passwords, Pi logins), copied to `/etc/basilcare/basilcare.conf` |
+| [`linux/configure.sh`](linux/configure.sh) | applies the settings: names, MQTT certificates/accounts/ACL, WildFly and Node-RED environments, firewall, Let's Encrypt |
+| [`linux/install-wildfly.sh`](linux/install-wildfly.sh) | installs a WildFly release (SHA-1 checked), switches `/opt/wildfly`, keeps the previous one for a rollback |
+| [`linux/deploy.sh`](linux/deploy.sh) | deploys a release: WildFly upgrade if needed, PWAs, WARs, host scripts, Node-RED flow, HTTPS health check |
+| [`linux/certbot-deploy-hook.sh`](linux/certbot-deploy-hook.sh) | turns each new certificate into the keystore used by `wildfly/https.cli` |
+| [`linux/wildfly.service`](linux/wildfly.service), [`linux/node-red.service`](linux/node-red.service), [`linux/assistant.service`](linux/assistant.service) | systemd units (WildFly allowed to use ports 80 and 443; Node-RED headless; the farmer assistant on 127.0.0.1:8090, unprivileged) |
+| [`assemble-release.sh`](assemble-release.sh) | builds the release folder (used by `deploy.yml` and the hosting CI) |
+| [`compose.yaml`](compose.yaml), [`compose.dev.yaml`](compose.dev.yaml), [`.env.example`](.env.example), [`mosquitto/`](mosquitto/mosquitto.conf), [`wait_ready.sh`](wait_ready.sh) | the same layout on a laptop with Docker (root `start.sh`) |
+| [`smoke_test.py`](smoke_test.py), [`hosting_smoke_test.py`](hosting_smoke_test.py) | end-to-end demo path (scope §8.4); hosting, HTTPS, CORS and both PKCE sign-ins |
 
-## Why it is organised this way
+The production values (domain, passwords) only exist on the server, in `/etc/basilcare/`. Nothing secret is in Git.
 
-- **Secrets only in `deploy/.env`.** The compose file has development defaults after `:-`, and `setup.sh` generates random production values. `git grep -i password` finds only placeholders.
-- **One image, built by CI or from Git.** `release.yml` tests and publishes the WildFly image (WARs + PWAs + configuration) for amd64 and arm64, so a laptop needs only Docker (`bash start.sh` at the repository root). A server can still build from its own checkout (`deploy.sh`, scope §6.1: clone once, then pull); no WAR is copied by hand.
-- **HTTPS by default.** WildFly serves `https://basilcare.test` (`TLS_HOSTNAME`) with a self-signed certificate it creates on first start and keeps in a volume; plain HTTP 8080 is bound to 127.0.0.1 for health checks only.
-- **Broker persistence.** Without it, a broker restart forgets Node-RED's persistent session, and the readings a Pi sends right after the restart (its offline backlog) are dropped. The edge outage test measured 8 lost readings without persistence and none with it.
+## Which WildFly version
 
-## How to use it
+Always the latest final release. [`wildfly/latest-version.sh`](wildfly/latest-version.sh) reads it from
+GitHub (`wildfly/wildfly`, "latest release"). Every run of the Deploy workflow uses it; when the server runs
+an older release, `deploy.sh` installs the new one, applies the host scripts again and keeps the previous
+release in `/opt/wildfly-<version>`. To roll back, run the workflow with `wildfly_version` set to it.
+[`hosting-ci.yml`](../.github/workflows/hosting-ci.yml) deploys an older release then upgrades to the latest
+with these same scripts, on every change and every Monday, so a new WildFly is tested before it is deployed.
 
-### Demo / evaluation (any laptop with Docker)
+## 1. Create the VM (Azure)
+
+- Ubuntu Server 24.04 LTS, a region in Europe. Size: B2s (4 GB) is comfortable; a 1 GB size works with the swap
+  that `install.sh` adds and `WILDFLY_HEAP=1g`.
+- Authentication: SSH public key. Note the admin user name (e.g. `azureuser`).
+- Static public IP, so the address survives a stop/start.
+- Inbound port rules: 22 from your own IP only, 80, 443 and 8883 from anywhere. Nothing else.
+- Turn on auto-shutdown and a budget alert.
+
+## 2. Domain names
+
+With DuckDNS (free): create a name, e.g. `basilcare`, and set its IP to the VM's public IP. Every sub-name
+then points to the VM: `farmer.`, `admin.`, `api.`, `iam.` and `mqtt.basilcare.duckdns.org`. That domain
+replaces `your-domain.tld` in the [production properties](wildfly/properties/).
+
+## 3. Install and configure (once, on the VM)
+
+From the repository root on your PC:
+
+```sh
+scp -r deploy azureuser@<vm-ip>:~/basilcare-deploy
+ssh azureuser@<vm-ip>
+sudo bash ~/basilcare-deploy/linux/install.sh
+sudo nano /etc/basilcare/basilcare.conf      # domain, e-mail, passwords (long random values), Pi logins, assistant keys
+sudo bash ~/basilcare-deploy/linux/configure.sh
+```
+
+`configure.sh` can be run again after changing the settings. Let's Encrypt renews the certificate by itself
+(certbot timer; WildFly is stopped for a few seconds while port 80 is used for the check).
+
+## 4. GitHub secrets (Settings > Secrets and variables > Actions)
+
+| Secret | Value |
+|---|---|
+| `VM_HOST` | the domain (or IP) of the VM |
+| `VM_USER` | the admin user, e.g. `azureuser` |
+| `VM_SSH_KEY` | a private key allowed on the VM (make a dedicated one: `ssh-keygen -t ed25519 -f basilcare-deploy`, add `basilcare-deploy.pub` to `~/.ssh/authorized_keys` on the VM) |
+| `VM_KNOWN_HOSTS` | optional: the output of `ssh-keyscan <vm-host>`, checked instead of trusting the first answer |
+
+The workflow uses the `production` environment, which can require an approval before each deployment.
+
+## 5. Deploy
+
+Actions > Deploy > Run workflow. The first deployment applies the host scripts by itself; tick **hosts** only
+to apply them again after changing `deploy/wildfly`. The run ends with the four hosts answering over HTTPS.
+
+Then:
+
+- `https://admin.<domain>`: sign in as `admin` with `ADMIN_PASSWORD`, register the gateways.
+- Each Raspberry Pi: copy `/etc/basilcare/mqtt/ca.crt` from the VM, then in `iot/edge/config.toml` set
+  `host = "mqtt.<domain>"`, `port = 8883`, `tls = true`, `ca_file` to that file, `username` to the device id
+  (listed in `MQTT_DEVICES`) and its password in `BASILCARE_MQTT_PASSWORD`.
+
+To deploy on every merge into `main`, add `push: branches: [main]` under `on:` in `deploy.yml`.
+
+## Useful commands on the VM
+
+```sh
+sudo systemctl status wildfly mongod mosquitto node-red basilcare-assistant
+sudo journalctl -u wildfly -f                 # WildFly log
+sudo journalctl -u node-red -f                # ingestion flow
+sudo ss -tlnp                                 # what listens: only 22, 80, 443, 8883 on 0.0.0.0
+sudo certbot renew --dry-run                  # checks the automatic renewal
+```
+
+The host scripts are run on the VM through SSH (`jboss-cli.sh --connect` to `127.0.0.1:9990`), so no
+administration port is open on the Internet.
+
+## Laptop (Docker)
 
 ```bash
 bash start.sh            # from the repository root; see the root README
 ```
 
-### Development (laptop)
+`compose.yaml` reproduces the server: WildFly built `FROM` the latest WildFly image, the same host scripts
+with the `-dev` properties (`farmer.`, `admin.`, `api.`, `iam.basilcare.test`), ports 80 and 443 only.
+MongoDB, Mosquitto and the Node-RED editor listen on 127.0.0.1 (set `MQTT_BIND=0.0.0.0` in `deploy/.env`
+while a real Pi connects to the laptop). For live editing:
 
 ```bash
 (cd middleware/iam && mvn -q package) && (cd middleware/api && mvn -q package)
 export MSYS_NO_PATHCONV=1                                  # Git Bash only
 docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile demo up -d --build
 bash deploy/wait_ready.sh
-mkdir -p deploy/certs && docker compose -f deploy/compose.yaml cp wildfly:/opt/jboss/wildfly/certs/basilcare.crt deploy/certs/
-python deploy/hosting_smoke_test.py                       # HTTPS, assets and both login flows
-python deploy/smoke_test.py                                # full demo path (simulator runs in the demo profile)
+python deploy/hosting_smoke_test.py                        # hosts, HTTPS, CORS and both sign-ins
+python deploy/smoke_test.py                                # full demo path (the simulator runs in the demo profile)
 ```
 
-Both tests default to base domain `basilcare.test`, derive the four application names,
-and trust `deploy/certs/basilcare.crt`. Add all names to your hosts file first; see the
-[four-domain setup and migration](../docs/four-local-domains.md). For a custom base domain
-or HTTPS port pass `--base https://your-domain.test:8443` to the hosting test or
-`--api https://api.your-domain.test:8443` to the full smoke test.
-If a local MongoDB already uses port 27017, set `MONGO_PORT=27018`.
+Both tests trust `deploy/certs/basilcare.crt` (copied by `start.sh`) and need the four names in the hosts
+file. If a local MongoDB already uses port 27017, set `MONGO_PORT=27018`. After changing Java code, rebuild
+the WAR and run `docker compose -f deploy/compose.yaml restart wildfly`.
 
 Expected end of the smoke test:
 
@@ -59,27 +154,9 @@ Expected end of the smoke test:
 SMOKE TEST PASSED
 ```
 
-After changing Java code, rebuild the WAR and run `docker compose -f deploy/compose.yaml restart wildfly`.
+## Broker persistence
 
-Open <https://www.basilcare.test/> and <https://admin.basilcare.test/>. With the dev override,
-WildFly serves the frontend folders through read-only mounts. CLI configuration is reapplied on every start,
-including a new container; no manual server edits are required. Authentication returns to
-the app's own origin. Frontend file edits are available immediately; refresh/update the service
-worker when testing an already installed app.
-
-### Server
-
-```bash
-bash setup.sh https://github.com/KarrayAziz/Basilcare-AI.git   # once
-bash deploy/deploy.sh                                          # every update
-```
-
-WildFly serves HTTPS on port 443. Set `PUBLIC_ORIGIN=https://your-domain.example` (no trailing
-slash) and `TLS_HOSTNAME=your-domain.example`, `FARMER_ORIGIN=https://www.your-domain.example`
-and `ADMIN_ORIGIN=https://admin.your-domain.example` in `deploy/.env` before recreating the WildFly
-container. The generated certificate is self-signed; for a public server, place a CA-issued
-PKCS12 keystore at `/opt/jboss/wildfly/certs/basilcare.p12` in the `wildfly-certs` volume (it is
-never overwritten), or put a TLS proxy in front as described in the
-[hosting deployment notes](wildfly/README.md).
-
-Ports 1880 (Node-RED editor) and 1883 (MQTT without TLS) are for development only. Before exposing the server, configure Mosquitto TLS with per-device logins and the ACL of contract §9, and set `NODE_RED_ADMIN_HASH`.
+Mosquitto keeps sessions and queued messages on disk (laptop: `mosquitto/mosquitto.conf`; server: Ubuntu's
+default). Without it, a broker restart forgets Node-RED's persistent session, and the readings a Pi sends right
+after the restart (its offline backlog) are dropped: the edge outage test measured 8 lost readings without
+persistence and none with it.

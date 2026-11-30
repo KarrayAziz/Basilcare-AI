@@ -78,7 +78,7 @@ public class JwtIssuer {
         }
     }
 
-    /** Public key set in JWKS format, served at GET /iam/jwk. */
+    /** Public key set in JWKS format, served at GET https://iam.&lt;domain&gt;/jwk. */
     public JsonObject publicKeys() {
         byte[] x509 = keyPair.getPublic().getEncoded();                       // 12-byte header + 32-byte key
         byte[] raw = Arrays.copyOfRange(x509, x509.length - 32, x509.length);

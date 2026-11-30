@@ -1,0 +1,4 @@
+# Server (deploy/linux/deploy.sh replaces your-domain.tld with DOMAIN from /etc/basilcare/basilcare.conf).
+# HTTPS keystore (PKCS#12): Let's Encrypt certificate converted by deploy/linux/certbot-deploy-hook.sh.
+# Its password is never written here: https.cli reads it from WildFly's environment (TLS_KEYSTORE_PASSWORD).
+tls.keystore=/etc/basilcare/tls/web.p12

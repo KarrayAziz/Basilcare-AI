@@ -15,12 +15,12 @@
       },
       {
         "key": "authUrl",
-        "value": "{{baseUrl}}/iam/authorize",
+        "value": "{{iamUrl}}/authorize",
         "type": "string"
       },
       {
         "key": "accessTokenUrl",
-        "value": "{{baseUrl}}/iam/oauth/token",
+        "value": "{{iamUrl}}/oauth/token",
         "type": "string"
       },
       {
@@ -30,7 +30,7 @@
       },
       {
         "key": "redirect_uri",
-        "value": "{{baseUrl}}/admin/",
+        "value": "{{adminUrl}}/",
         "type": "string"
       },
       {
@@ -105,9 +105,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/health",
+              "raw": "{{apiUrl}}/api/health",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -138,12 +138,11 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/iam/jwk",
+              "raw": "{{iamUrl}}/jwk",
               "host": [
-                "{{baseUrl}}"
+                "{{iamUrl}}"
               ],
               "path": [
-                "iam",
                 "jwk"
               ]
             },
@@ -171,9 +170,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/telemetry/latest?deviceId={{deviceId}}",
+              "raw": "{{apiUrl}}/api/telemetry/latest?deviceId={{deviceId}}",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -215,9 +214,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/me",
+              "raw": "{{apiUrl}}/api/me",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -250,9 +249,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/devices",
+              "raw": "{{apiUrl}}/api/devices",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -288,9 +287,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/devices",
+              "raw": "{{apiUrl}}/api/devices",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -317,9 +316,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/device-states",
+              "raw": "{{apiUrl}}/api/device-states",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -361,9 +360,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/ingest/telemetry",
+              "raw": "{{apiUrl}}/api/ingest/telemetry",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -412,9 +411,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/ingest/telemetry",
+              "raw": "{{apiUrl}}/api/ingest/telemetry",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -464,9 +463,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/ingest/telemetry",
+              "raw": "{{apiUrl}}/api/ingest/telemetry",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -515,9 +514,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/ingest/telemetry",
+              "raw": "{{apiUrl}}/api/ingest/telemetry",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -566,9 +565,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/ingest/status",
+              "raw": "{{apiUrl}}/api/ingest/status",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -613,9 +612,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/telemetry/latest?deviceId={{deviceId}}",
+              "raw": "{{apiUrl}}/api/telemetry/latest?deviceId={{deviceId}}",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -649,9 +648,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/telemetry/history?deviceId={{deviceId}}&sensor=ph&limit=500",
+              "raw": "{{apiUrl}}/api/telemetry/history?deviceId={{deviceId}}&sensor=ph&limit=500",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -695,9 +694,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/screenings?deviceId={{deviceId}}&limit=10",
+              "raw": "{{apiUrl}}/api/screenings?deviceId={{deviceId}}&limit=10",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -739,9 +738,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/incidents?deviceId={{deviceId}}",
+              "raw": "{{apiUrl}}/api/incidents?deviceId={{deviceId}}",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -776,9 +775,9 @@
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/acknowledge",
+              "raw": "{{apiUrl}}/api/incidents/{{incidentId}}/acknowledge",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -812,9 +811,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/resolve",
+              "raw": "{{apiUrl}}/api/incidents/{{incidentId}}/resolve",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -857,9 +856,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/resolve",
+              "raw": "{{apiUrl}}/api/incidents/{{incidentId}}/resolve",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -897,9 +896,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/thresholds",
+              "raw": "{{apiUrl}}/api/thresholds",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -931,9 +930,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/thresholds/ph",
+              "raw": "{{apiUrl}}/api/thresholds/ph",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -975,9 +974,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/thresholds/ph",
+              "raw": "{{apiUrl}}/api/thresholds/ph",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -1019,9 +1018,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/pump/{{deviceId}}",
+              "raw": "{{apiUrl}}/api/pump/{{deviceId}}",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -1054,9 +1053,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/pump/{{deviceId}}/commands",
+              "raw": "{{apiUrl}}/api/pump/{{deviceId}}/commands",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -1099,9 +1098,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/pump/{{deviceId}}/commands",
+              "raw": "{{apiUrl}}/api/pump/{{deviceId}}/commands",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -1144,9 +1143,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/pump/{{deviceId}}/commands",
+              "raw": "{{apiUrl}}/api/pump/{{deviceId}}/commands",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -1190,9 +1189,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/pump/{{deviceId}}/commands",
+              "raw": "{{apiUrl}}/api/pump/{{deviceId}}/commands",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",
@@ -1230,9 +1229,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/pump/commands?deviceId={{deviceId}}&limit=20",
+              "raw": "{{apiUrl}}/api/pump/commands?deviceId={{deviceId}}&limit=20",
               "host": [
-                "{{baseUrl}}"
+                "{{apiUrl}}"
               ],
               "path": [
                 "api",

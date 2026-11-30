@@ -77,7 +77,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    server = ThreadingHTTPServer(("0.0.0.0", 8090), Handler)
+    # All interfaces inside its Compose container (never published); 127.0.0.1 on the server
+    # (ASSISTANT_HOST, deploy/linux/assistant.service), where only WildFly is reachable from outside.
+    server = ThreadingHTTPServer((os.environ.get("ASSISTANT_HOST", "0.0.0.0"), 8090), Handler)
     server.daemon_threads = True
     server.serve_forever()
 

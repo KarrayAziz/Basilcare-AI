@@ -1,105 +1,88 @@
-# Serve the PWAs from WildFly
+# WildFly hosting: everything is served by WildFly
 
-WildFly's Undertow subsystem serves the actual frontend files:
+WildFly is the only server reachable from the network. It serves both PWAs, the API and the IAM over
+HTTPS, each part on its own Undertow virtual host, configured by the course's CI/CD scripts:
 
-| URL | Content |
+| Host | Content | Script | Properties |
+|---|---|---|---|
+| `farmer.<domain>` (default host) | Farmer PWA (`frontends/frontoffice`) | `default-host.cli` | `default-host-<env>.properties` |
+| `admin.<domain>` | Admin PWA (`frontends/backoffice`) | `add-host.cli` | `admin-host-<env>.properties` |
+| `api.<domain>` | `api-1.0.war`, resources under `/api` (`https://api.<domain>/api/health`) | `add-api.cli` | `api-<env>.properties` |
+| `iam.<domain>` | `iam-1.0.war` at the root (`https://iam.<domain>/jwk`) | `add-api.cli` | `iam-<env>.properties` |
+| all | HTTPS listener with the PKCS#12 certificate | `https.cli` | `https-<env>.properties` |
+
+`<domain>` is `basilcare.test` on a laptop (`*-dev.properties.example`) and the server's domain in
+production (`*-prod.properties.example`, where `your-domain.tld` is replaced by `DOMAIN`).
+
+`default-host.cli`, `add-host.cli` and `add-api.cli` are the scripts supplied by the course, **unchanged**
+(the same files as team GreenPilot's `setup/wildfly`). They give every host: HSTS on port 443, a redirect
+from port 80 to HTTPS, `Cache-Control: private,no-cache`, `X-Content-Type-Options: nosniff`, and the
+CORS headers, sent only when the `Origin` is an `https://` origin under the domain. That is why the WARs
+no longer have their own CORS filter, and why WildFly listens on the standard ports 80 and 443 (the
+rules match on the port number). The front-end hosts also get the SPA fallback (a 404 returns `index.html`).
+`add-api.cli` serves `${api.name}-${api.version}.war`, hence the Maven `finalName` `api-1.0` and `iam-1.0`.
+
+Our own additions:
+
+| File | Role |
 |---|---|
-| `https://www.basilcare.test/` | `frontends/frontoffice/` |
-| `https://admin.basilcare.test/` | `frontends/backoffice/` |
-| `https://api.basilcare.test/api/` | API WAR |
-| `https://iam.basilcare.test/iam/` | IAM WAR |
-| `https://basilcare.test/` | application chooser |
+| [`configure-hosts.sh`](configure-hosts.sh) | runs the scripts against a running WildFly, in order: `reset-hosts.cli`, `https.cli`, `default-host.cli`, `add-host.cli` (admin), `add-api.cli` (api), `add-api.cli` (iam), reload. Used by the laptop container, the server's `deploy.sh` and the hosting CI, so the configuration always comes from Git |
+| [`reset-hosts.cli`](reset-hosts.cli) | removes what the course scripts add, so they can be applied again (adapted from GreenPilot's) |
+| [`https.cli`](https.cli) | Elytron key store, key manager and TLS 1.3/1.2 context on the `https` listener. The password stays an expression (`${env.TLS_KEYSTORE_PASSWORD}`): it is never written into `standalone.xml` |
+| [`latest-version.sh`](latest-version.sh) | prints the latest final WildFly release (GitHub's "latest release" of `wildfly/wildfly`) |
+| [`dev-cert.sh`](dev-cert.sh) | laptop/CI only: self-signed certificate for the four names, plus a JVM truststore so the API can read `https://iam.<domain>/jwk` |
+| [`Dockerfile`](Dockerfile), [`start.sh`](start.sh) | laptop only: the same layout in a container (see below) |
 
-The CLI adapts the professor's `default-host.cli` and `add-host.cli` examples into
-frontend virtual hosts and API/IAM aliases on the existing backend host. The WAR names
-and contexts stay unchanged for internal services. See [four-domain setup and migration](../../docs/four-local-domains.md)
-for hosts entries, CORS, callback URLs and compatibility details.
+## Which WildFly
 
-## Configuration and deployment
+Always the latest final release, found automatically:
 
-The [`Dockerfile`](Dockerfile) builds `iam.war` and `api.war` and copies them, both frontend
-folders and this directory into `quay.io/wildfly/wildfly:42.0.0.Final-jdk25`. CI publishes it
-for amd64 and arm64 as `ghcr.io/karrayaziz/basilcare-wildfly`. The development override
-(`deploy/compose.dev.yaml`) mounts local WARs, frontends and this directory over the copies.
-`start.sh` first runs `configure.cli` using WildFly's embedded administrative server, then starts the
-normal server. Existing handlers/locations are updated rather than added again, so restarting
-the container is safe. Configuration also survives container replacement because it is
-reapplied from Git. No public management port is needed.
+- **Server**: each run of the Deploy workflow asks `latest-version.sh`; when it differs from the installed
+  release, `deploy/linux/deploy.sh` installs it with `install-wildfly.sh` (SHA-1 checked), switches
+  `/opt/wildfly`, applies the host scripts again and keeps the previous release for a rollback.
+- **CI**: [`hosting-ci.yml`](../../.github/workflows/hosting-ci.yml) deploys an older release, then
+  upgrades to the latest, with the server's scripts; it also runs every Monday, so a new WildFly release
+  is tested before the next deployment uses it.
+- **Laptop**: the image is built `FROM quay.io/wildfly/wildfly:latest-jdk25`, and `start.sh` builds with
+  `--pull`.
 
-`HOSTING_ENV=dev` selects `pwas-dev.properties`; `HOSTING_ENV=prod` selects
-`pwas-prod.properties`. Their paths are identical inside Docker because Compose mounts the
-same container directories in both environments. A bare-metal installation can supply
-its own properties file via `BASILCARE_HOSTING_PROPERTIES` when invoking `start.sh`.
+## Laptop
 
-Open <https://www.basilcare.test/> and <https://admin.basilcare.test/>.
-For another domain or port, set `TLS_HOSTNAME`, `PUBLIC_ORIGIN`, `FARMER_ORIGIN` and
-`ADMIN_ORIGIN` together in `deploy/.env`, then recreate WildFly. IAM startup updates
-its two registered return addresses from Compose configuration.
+`deploy/compose.yaml` builds an image with the WARs, both PWAs (in `/var/opt/wildfly/www`, as on the
+server) and this folder. The `certs` service runs `dev-cert.sh` once. [`start.sh`](start.sh) starts WildFly
+on ports 80 and 443, then runs `configure-hosts.sh dev`. Compose gives the container the four names as
+network aliases, so Node-RED and the API reach WildFly by its public names, like on the server. The
+browser needs them in the hosts file:
 
-## HTTPS
+```
+127.0.0.1  farmer.basilcare.test admin.basilcare.test api.basilcare.test iam.basilcare.test
+```
 
-`start.sh` creates a self-signed certificate on first start (`keytool`, RSA 2048, 397 days,
-SAN base domain, `www`, `admin`, `api`, `iam`, `localhost`, `127.0.0.1`) in `/opt/jboss/wildfly/certs`, a named volume, so it
-survives restarts and container replacement and only has to be trusted once. It is replaced
-when its hostname set or `TLS_KEYSTORE_PASSWORD` changes. The first upgrade to four
-names also regenerates an older generated certificate; trust the replacement again. A keystore placed there by an
-operator (a CA-issued certificate) is never overwritten. `configure.cli` adds the Elytron
-`basilcareKS` key store, `basilcareKM` key manager and `basilcareSSC` SSL context (TLS 1.3/1.2)
-and attaches it to Undertow's `https` listener (8443, published as host port 443). The keystore
-password stays an expression (`${env.TLS_KEYSTORE_PASSWORD}`) resolved from the container
-environment, so it is never written into `standalone.xml`.
-
-The browser must resolve the name: add all five names listed in the four-domain guide to `/etc/hosts` (macOS/Linux)
-or `C:\Windows\System32\drivers\etc\hosts` (Windows, as administrator); the root `start.sh` offers to.
-Trusting `deploy/certs/basilcare.crt` (macOS keychain / Windows user root store; `start.sh` offers
-to) removes the browser warning. Trust is needed for cross-origin API/IAM requests as well as PWA installation and offline use.
-
-These scripts do not create DNS records or CA-issued certificates. A production TLS proxy may
-terminate HTTPS instead, but it must forward the frontend files to WildFly too, and preserve
-the application Host headers and the `/api/` and `/iam/` contexts. It must preserve the public Host and scheme;
-configure WildFly's listener proxy forwarding only behind a trusted proxy if necessary.
-Do not expose HTTP-only PWAs on a public IP: service workers and browser cryptography need
-HTTPS outside localhost. The previous Live Server ports 5500/5501 are no longer configured.
+The root `start.sh` offers to add that line and to trust `deploy/certs/basilcare.crt` (without it the site
+works after accepting the warning, but service workers, so installation and offline use, do not).
+The development override (`deploy/compose.dev.yaml`) mounts the local WARs, the front-end folders and this
+folder over the copies in the image.
 
 ## Login, installation and offline behavior
 
-- Each auth module derives its app root from its own script URL. It uses that same root for
-  the OAuth callback, removal of the authorization code, and logout.
-- Session storage keys include the OAuth client ID. Signing out of one app does not delete
-  the other app's login state in the same browser tab.
-- Manifests use relative start URLs and scopes. Workers resolve cached assets under their
-  own registration scope and only remove their own cache names.
-- Workers do not intercept API, IAM or the other PWA's requests. Old API answers are never
-  served from cache.
-- Routes use URL hashes, so no catch-all 404 rewrite is needed. Missing scripts must remain
-  404 responses rather than receiving an HTML fallback.
-
-The two apps use separate browser origins. Backend aliases share their host; hostnames
-do not replace authorization. The API and IAM continue to enforce roles and signatures.
+- The API and the IAM addresses come from [`scripts/config.js`](../../frontends/frontoffice/scripts/config.js):
+  the page's host name without its first label is the domain, so the same files work everywhere.
+- Each app returns from the IAM to its own root (`https://farmer.<domain>/`, `https://admin.<domain>/`):
+  `TENANT_FARMER_REDIRECT` and `TENANT_ADMIN_REDIRECT` on the server, `basilcare.test` by default.
+- The apps are now different origins, so their storage and service workers are fully separate. Workers only
+  handle their own host: API and IAM answers are never served from a cache.
 
 ## Verification
 
 ```bash
-# Unit checks for paths, callbacks, session separation and cache isolation
-node frontends/frontoffice/test/hosting.test.mjs
-
-# Real server assets plus login/token exchange for both clients (WildFly + MongoDB running)
-python3 deploy/hosting_smoke_test.py
-
-# Asset-only post-deployment check, without administrator credentials
-python3 deploy/hosting_smoke_test.py --static-only
+node frontends/frontoffice/test/hosting.test.mjs     # config.js, callbacks, session and cache isolation
+python3 deploy/hosting_smoke_test.py                 # hosts, HTTPS only, CORS, both PKCE sign-ins
 ```
-
-The hosting CI builds the image, starts isolated Compose services, resolves `basilcare.test`
-through `/etc/hosts`, and runs the server check over verified HTTPS before and after a restart
-(the second run also proves the certificate was kept). Browser checks should additionally verify both app installations, sign-in/out,
-hash routes and offline navigation. Previously installed root-scoped development apps may
-need to be uninstalled/reinstalled at their new URLs.
 
 ## Provenance
 
-The file-handler/location configuration is adapted from the three `.cli` examples supplied
-by Mohamed-Bécha Kaâniche in his email requiring WildFly frontend hosting. OpenAI Codex
-assisted Aziz Karray with the adaptation, frontend path changes, tests and documentation.
-The team's root attribution declaration should include this source and assistance when
-the draft is finalized.
+`default-host.cli`, `add-host.cli` and `add-api.cli` and the `.properties` layout are the CI/CD scripts
+supplied by Mohamed-Bécha Kaâniche, used without modification (copied from team GreenPilot's repository,
+whose ATTRIBUTION.md declares them unmodified). The deployment kit follows GreenPilot's (Mohamed Ali El
+Filali, Mahdi Fakhfakh). Claude (Anthropic) assisted Amir Triki with the adaptation to BasilCare, the
+scripts, the tests and this documentation.

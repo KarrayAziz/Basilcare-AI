@@ -1,0 +1,7 @@
+# Laptop: the WildFly container of deploy/compose.yaml (deploy/wildfly/start.sh).
+# API virtual host: api-1.0.war is served at the root of api.basilcare.test (its resources are under /api).
+api.name=api
+api.version=1.0
+api.aliases=api.basilcare.test
+api.context=basilcare
+api.domains=basilcare.test

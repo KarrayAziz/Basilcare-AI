@@ -1,7 +1,8 @@
 // Calls to the BasilCare REST API with the signed-in user's token.
-import { token, API } from "./auth.js";
+import { token } from "./auth.js";
+import { API } from "./config.js";
 
-// API uses its own origin; auth.js derives it from the frontend hostname.
+// https://api.<domain>/api: WildFly serves the API on its own host, in development and production.
 export { API };
 
 export class ApiError extends Error {

@@ -1,5 +1,11 @@
 # Four local application names
 
+> **Superseded by [ADR 0006](decisions/0006-wildfly-hosting-and-deployment.md).** The four names are now
+> `farmer.`, `admin.`, `api.` and `iam.basilcare.test`, configured by the course's unmodified
+> `default-host.cli`, `add-host.cli` and `add-api.cli` ([deploy/wildfly](../deploy/wildfly/README.md)); the IAM is at
+> the root of its host (`https://iam.basilcare.test/jwk`) and there is no application chooser. This page is kept
+> as the record of the first step (PR #12).
+
 The professor requested separate local names for the two frontends and two middleware
 applications. All four names can point to the same computer and the same WildFly instance.
 No cloud account, paid domain or public DNS registration is needed for this local setup.

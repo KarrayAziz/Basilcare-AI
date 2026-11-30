@@ -1,18 +1,10 @@
-// OAuth 2.0 authorization code + PKCE against the BasilCare IAM.
-// The two frontends use sibling API/IAM names. Preserve a custom HTTPS port.
-const appRoot = new URL("../", import.meta.url);
-const service = (name, path) => {
-    const url = new URL(path, appRoot);
-    if (/^(www|admin)\./.test(appRoot.hostname)) {
-        url.hostname = appRoot.hostname.replace(/^(www|admin)\./, `${name}.`);
-    }
-    return url.href;
-};
-export const API = service("api", "/api");
+// OAuth 2.0 authorization code + PKCE against the BasilCare IAM (iam.<domain>).
+import { IAM } from "./config.js";
+
 const config = {
     clientId: "basilcare-pwa-farmer",
-    iam: service("iam", "/iam"),
-    redirectUri: appRoot.href,   // must equal tenant.farmer.redirect
+    iam: IAM,
+    redirectUri: new URL("../", import.meta.url).href,   // https://farmer.<domain>/; must equal tenant.farmer.redirect
 };
 
 const base64url = (bytes) =>
@@ -53,7 +45,7 @@ export async function handleRedirect() {
     if (!query.has("code")) return;
     const saved = JSON.parse(sessionStorage.getItem(`${config.clientId}.pkce`) || "{}");
     sessionStorage.removeItem(`${config.clientId}.pkce`);
-    window.history.replaceState({}, "", config.redirectUri);  // keep /farmer/, remove ?code
+    window.history.replaceState({}, "", config.redirectUri);  // keep the app root, remove ?code
     if (query.get("state") !== saved.state) throw new Error("Sign-in answer does not match the request.");
 
     const response = await fetch(`${config.iam}/oauth/token`, {

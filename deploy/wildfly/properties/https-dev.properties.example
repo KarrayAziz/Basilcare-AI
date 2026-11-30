@@ -1,0 +1,4 @@
+# Laptop: the WildFly container of deploy/compose.yaml (deploy/wildfly/start.sh).
+# HTTPS keystore (PKCS#12): self-signed certificate made by deploy/wildfly/dev-cert.sh (certs volume).
+# Its password is never written here: https.cli reads it from WildFly's environment (TLS_KEYSTORE_PASSWORD).
+tls.keystore=/opt/jboss/wildfly/certs/basilcare.p12

@@ -79,7 +79,7 @@ jobs:
           sudo cp /etc/basilcare/tls/web.crt /usr/local/share/ca-certificates/basilcare-ci.crt
           sudo update-ca-certificates
           sudo chgrp -R wildfly /etc/basilcare/tls
-          sudo chmod 640 /etc/basilcare/tls/*
+          sudo sh -c 'chmod 640 /etc/basilcare/tls/*'   # glob expanded by root: the runner user cannot list this 750 folder
           printf 'DOMAIN=%s\nKEYSTORE_PASSWORD=ci-keystore\n' "$DOMAIN" | sudo tee /etc/basilcare/basilcare.conf > /dev/null
           sudo tee /etc/basilcare/wildfly.env > /dev/null <<ENV
           JAVA_HOME=$JAVA_HOME

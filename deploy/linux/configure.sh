@@ -137,6 +137,13 @@ hook=/etc/letsencrypt/renewal-hooks/deploy/basilcare.sh
 install -D -m 755 "$HERE/certbot-deploy-hook.sh" "$hook"
 domains=()
 for name in farmer admin api iam; do domains+=(-d "$name.$DOMAIN"); done
+# The bare domain too when it points here: HSTS preloading (hstspreload.org) checks https://$DOMAIN.
+# WildFly's default host answers it (the Farmer PWA) with the HSTS header, and port 80 redirects to it.
+if getent ahostsv4 "$DOMAIN" >/dev/null; then
+    domains+=(-d "$DOMAIN")
+else
+    echo "   $DOMAIN has no DNS record: certificate without the bare domain (no HSTS preloading)"
+fi
 certbot certonly --standalone --non-interactive --agree-tos -m "$LETSENCRYPT_EMAIL" \
     --cert-name basilcare --expand --keep-until-expiring "${domains[@]}" \
     --pre-hook "systemctl stop wildfly" --post-hook "systemctl start wildfly"

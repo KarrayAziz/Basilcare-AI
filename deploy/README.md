@@ -88,9 +88,22 @@ Then, in Namecheap: **Domain List > Manage > Advanced DNS**, keep no other host 
 | `iam` | VM public IP |
 | `mqtt` | VM public IP |
 
-The bare domain needs no record. Check with `dig +short farmer.<domain>` before running `configure.sh`
-(Let's Encrypt checks every name over port 80). The domain replaces `your-domain.tld` in the
-[production properties](wildfly/properties/); `deploy.sh` does it from `DOMAIN` in `basilcare.conf`.
+Check with `dig +short farmer.<domain>` before running `configure.sh` (Let's Encrypt checks every name over
+port 80). The domain replaces `your-domain.tld` in the [production properties](wildfly/properties/);
+`deploy.sh` does it from `DOMAIN` in `basilcare.conf`.
+
+Two more records, for the Qualys SSL Labs report:
+
+| Type | Host | Value | Why |
+|---|---|---|---|
+| CAA | `@` | `0 issue "letsencrypt.org"` | only Let's Encrypt may issue certificates for the domain and its sub-names ("DNS CAA: Yes") |
+| A | `@` | VM public IP | HSTS preloading: [hstspreload.org](https://hstspreload.org) checks the bare domain |
+
+With the `@` A record, `configure.sh` adds the bare domain to the certificate; WildFly's default host answers
+it (the Farmer PWA) with `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, and port 80
+redirects to it. Then submit the domain on hstspreload.org. Inclusion takes weeks to months: the browsers
+ship the list with their releases, and SSL Labs shows "HSTS Preloading: Chrome …" only after that. Preloading
+makes every name under the domain HTTPS-only in browsers, and removing it takes as long.
 
 BasilCare runs at `basilcare.me` (Namecheap, Student Pack, registered until December 2027).
 

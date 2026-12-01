@@ -3,7 +3,8 @@
 # Secrets: long random letters and digits, e.g.  openssl rand -base64 32 | tr -d '/+='
 
 # Public domain. farmer.<DOMAIN>, admin.<DOMAIN>, api.<DOMAIN>, iam.<DOMAIN> and mqtt.<DOMAIN>
-# must point to this server (with DuckDNS, every sub-name of the name you create does).
+# must point to this server: one A record each, on a domain you own (not a shared name like DuckDNS).
+# Example: DOMAIN=basilcare.me
 DOMAIN=your-domain.tld
 
 # Let's Encrypt account (certificate expiry warnings are sent here)

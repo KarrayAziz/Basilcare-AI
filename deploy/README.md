@@ -58,14 +58,41 @@ with these same scripts, on every change and every Monday, so a new WildFly is t
   that `install.sh` adds and `WILDFLY_HEAP=1g`.
 - Authentication: SSH public key. Note the admin user name (e.g. `azureuser`).
 - Static public IP, so the address survives a stop/start.
-- Inbound port rules: 22 from your own IP only, 80, 443 and 8883 from anywhere. Nothing else.
-- Turn on auto-shutdown and a budget alert.
+- Inbound port rules: 22, 80, 443 and 8883. Nothing else. Port 22 must stay reachable by the GitHub
+  Actions runners (their addresses change), so it is protected by key-only login rather than by source address.
+- Turn on auto-shutdown (not offered in every region) and a budget alert.
+- Some sizes are unavailable on student or trial subscriptions in some regions: try another European region,
+  or another 4 GB size (e.g. B2als_v2).
 
 ## 2. Domain names
 
-With DuckDNS (free): create a name, e.g. `basilcare`, and set its IP to the VM's public IP. Every sub-name
-then points to the VM: `farmer.`, `admin.`, `api.`, `iam.` and `mqtt.basilcare.duckdns.org`. That domain
-replaces `your-domain.tld` in the [production properties](wildfly/properties/).
+Use a domain of your own, with one sub-name per part directly under it: `farmer.`, `admin.`, `api.`, `iam.`
+and `mqtt.<domain>`. Do not use a shared dynamic-DNS name such as DuckDNS: its names sit two levels under a
+domain you do not own, and `duckdns.org` is a public suffix, so browsers treat every DuckDNS name as a
+separate site and Let's Encrypt rate-limits them.
+
+A free domain comes with the GitHub Student Developer Pack (a `.me` from Namecheap, a `.tech`, or one from
+Name.com). For Namecheap: sign in at [education.github.com](https://education.github.com), open the Namecheap
+offer's **Get access by connecting your GitHub account** link (`nc.me/github/auth`), order the `.me` with your
+primary GitHub e-mail, and confirm the order from the e-mail Namecheap sends. The order form requires a free
+option (GitHub Pages): accept it, then delete the records it adds.
+
+Then, in Namecheap: **Domain List > Manage > Advanced DNS**, keep no other host records and add five
+**A records** (TTL automatic) pointing to the VM's static IP:
+
+| Host | Value |
+|---|---|
+| `farmer` | VM public IP |
+| `admin` | VM public IP |
+| `api` | VM public IP |
+| `iam` | VM public IP |
+| `mqtt` | VM public IP |
+
+The bare domain needs no record. Check with `dig +short farmer.<domain>` before running `configure.sh`
+(Let's Encrypt checks every name over port 80). The domain replaces `your-domain.tld` in the
+[production properties](wildfly/properties/); `deploy.sh` does it from `DOMAIN` in `basilcare.conf`.
+
+BasilCare runs at `basilcare.me` (Namecheap, Student Pack, registered until December 2027).
 
 ## 3. Install and configure (once, on the VM)
 
@@ -82,11 +109,14 @@ sudo bash ~/basilcare-deploy/linux/configure.sh
 `configure.sh` can be run again after changing the settings. Let's Encrypt renews the certificate by itself
 (certbot timer; WildFly is stopped for a few seconds while port 80 is used for the check).
 
-## 4. GitHub secrets (Settings > Secrets and variables > Actions)
+## 4. GitHub secrets (Settings > Environments > `production`)
+
+The workflow reads its secrets from the `production` environment: create it first, then add the secrets
+there (repository secrets also work, but the environment keeps them out of other workflows).
 
 | Secret | Value |
 |---|---|
-| `VM_HOST` | the domain (or IP) of the VM |
+| `VM_HOST` | the VM's public IP (or one of its sub-names; the bare domain has no record) |
 | `VM_USER` | the admin user, e.g. `azureuser` |
 | `VM_SSH_KEY` | a private key allowed on the VM (make a dedicated one: `ssh-keygen -t ed25519 -f basilcare-deploy`, add `basilcare-deploy.pub` to `~/.ssh/authorized_keys` on the VM) |
 | `VM_KNOWN_HOSTS` | optional: the output of `ssh-keyscan <vm-host>`, checked instead of trusting the first answer |

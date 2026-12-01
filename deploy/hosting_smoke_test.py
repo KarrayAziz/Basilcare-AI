@@ -23,8 +23,14 @@ ASSETS = ("scripts/app.js", "scripts/auth.js", "scripts/config.js", "scripts/api
           "pages/about.html", "images/icon.svg", "sw.js")
 
 
-def accepts(hostname, version):
-    """True if the server completes a handshake when the client offers only `version`.
+# TLS 1.2 suites without authenticated encryption (CBC), graded WEAK by Qualys SSL Labs (OpenSSL names).
+CBC_SUITES = ("ECDHE-ECDSA-AES256-SHA384:ECDHE-ECDSA-AES128-SHA256:ECDHE-ECDSA-AES256-SHA:ECDHE-ECDSA-AES128-SHA:"
+              "ECDHE-RSA-AES256-SHA384:ECDHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA:"
+              "AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA")
+
+
+def accepts(hostname, version, ciphers=None):
+    """True if the server completes a handshake when the client offers only `version` (and `ciphers`).
 
     Only the protocol is probed here; the certificate is verified by every other request of this test.
     """
@@ -33,8 +39,10 @@ def accepts(hostname, version):
     context.verify_mode = ssl.CERT_NONE
     try:
         context.minimum_version = context.maximum_version = version
+        if ciphers:
+            context.set_ciphers(ciphers)
     except (ValueError, ssl.SSLError):
-        return None  # this Python/OpenSSL cannot offer that version at all
+        return None  # this Python/OpenSSL cannot offer that version or those suites at all
     try:
         with socket.create_connection((hostname, 443), timeout=10) as raw:
             with context.wrap_socket(raw, server_hostname=hostname):
@@ -71,7 +79,8 @@ def check(domain, password, static_only=False):
     assert accepts(name, ssl.TLSVersion.TLSv1_2), f"{name}: TLS 1.2 refused"
     for old in (ssl.TLSVersion.TLSv1, ssl.TLSVersion.TLSv1_1):
         assert accepts(name, old) is not True, f"{name}: {old.name} still accepted"
-    print(f"[ok] {name}: TLS 1.3 and 1.2 only")
+    assert accepts(name, ssl.TLSVersion.TLSv1_2, CBC_SUITES) is False, f"{name}: TLS 1.2 still accepts CBC suites"
+    print(f"[ok] {name}: TLS 1.3 and 1.2 only, no CBC cipher suite")
 
     call("GET", host("api") + "/api/health", expect={200})
     _, jwks, _ = call("GET", host("iam") + "/jwk", expect={200})

@@ -14,4 +14,8 @@ end-if
 # Elytron leaves TLS 1.3 off until its cipher suites are named, even when "protocols" lists TLSv1.3.
 # Written on every run, so servers configured before this line get TLS 1.3 too.
 /subsystem=elytron/server-ssl-context=basilcare-ssc:write-attribute(name=cipher-suite-names,value="TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256")
+# TLS 1.2: forward secrecy with authenticated encryption only (AES-GCM, ChaCha20). The CBC suites that the
+# "DEFAULT" filter allows are graded WEAK by Qualys SSL Labs. ECDSA for the Let's Encrypt certificate,
+# RSA for the self-signed one of the laptops and CI.
+/subsystem=elytron/server-ssl-context=basilcare-ssc:write-attribute(name=cipher-suite-filter,value="TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256:TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256:TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256")
 /subsystem=undertow/server=default-server/https-listener=https:write-attribute(name=ssl-context,value=basilcare-ssc)

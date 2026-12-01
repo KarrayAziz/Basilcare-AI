@@ -125,8 +125,15 @@ The workflow uses the `production` environment, which can require an approval be
 
 ## 5. Deploy
 
-Actions > Deploy > Run workflow. The first deployment applies the host scripts by itself; tick **hosts** only
-to apply them again after changing `deploy/wildfly`. The run ends with the four hosts answering over HTTPS.
+**Continuous deployment:** every push to `main` (a merged pull request) runs the Deploy workflow: all tests,
+then the release is deployed with the latest WildFly. When the push changes `deploy/wildfly`, the host scripts
+are applied again automatically. Pushes that only change documentation (`*.md`, `docs/`, `postman/`) do not
+deploy. To keep a human check, add required reviewers to the `production` environment: each deployment then
+waits for an approval in GitHub.
+
+**By hand:** Actions > Deploy > Run workflow. The first deployment applies the host scripts by itself; tick
+**hosts** to apply them again, or set `wildfly_version` to the previous release to roll back. Every run ends
+with the four hosts answering over HTTPS.
 
 Then:
 
@@ -134,8 +141,6 @@ Then:
 - Each Raspberry Pi: copy `/etc/basilcare/mqtt/ca.crt` from the VM, then in `iot/edge/config.toml` set
   `host = "mqtt.<domain>"`, `port = 8883`, `tls = true`, `ca_file` to that file, `username` to the device id
   (listed in `MQTT_DEVICES`) and its password in `BASILCARE_MQTT_PASSWORD`.
-
-To deploy on every merge into `main`, add `push: branches: [main]` under `on:` in `deploy.yml`.
 
 ## Useful commands on the VM
 

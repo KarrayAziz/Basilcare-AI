@@ -4,9 +4,15 @@ name: Deploy
 # Each run looks up the latest WildFly release; when it is newer than the server's, deploy.sh installs it
 # and applies the WildFly host scripts again. The previous release stays on the server: to roll back,
 # run this workflow with wildfly_version set to it.
-# Needs the repository secrets VM_HOST, VM_USER and VM_SSH_KEY (optional VM_KNOWN_HOSTS), see deploy/README.md.
-# Started by hand (Actions > Deploy > Run workflow). To deploy every merge, add "push: branches: [main]" under "on:".
+# Needs the secrets VM_HOST, VM_USER and VM_SSH_KEY (optional VM_KNOWN_HOSTS) in the production environment,
+# see deploy/README.md.
+# Continuous deployment: every push to main (a merged pull request) deploys, with the latest WildFly; the host
+# scripts are applied again when the push changes deploy/wildfly. Documentation-only changes are skipped.
+# Started by hand (Actions > Deploy > Run workflow) to re-apply the host scripts or to roll back WildFly.
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "postman/**", "ATTRIBUTION.md", "Notes.txt"]
   workflow_dispatch:
     inputs:
       hosts:
@@ -29,6 +35,29 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the whole history, to see what a push changed
+
+      # A push that changes the WildFly host configuration re-applies the host scripts, as ticking
+      # "hosts" does on a manual run; otherwise the change would be deployed without taking effect.
+      - name: Host scripts to apply
+        id: hosts
+        env:
+          MANUAL: ${{ inputs.hosts }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          flag=""
+          if [ "$MANUAL" = true ]; then
+            flag=--hosts
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              flag=--hosts   # previous commit unknown: apply them to be safe
+            elif git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -q '^deploy/wildfly/'; then
+              flag=--hosts
+            fi
+          fi
+          echo "flag=$flag" >> "$GITHUB_OUTPUT"
+          echo "Host scripts: ${flag:-only if WildFly changes}" >> "$GITHUB_STEP_SUMMARY"
 
       # Node.js only runs the frontend and flow tests here; the server never serves anything with it.
       - uses: actions/setup-node@v6
@@ -58,7 +87,7 @@ jobs:
         id: wildfly
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          REQUESTED: ${{ inputs.wildfly_version }}
+          REQUESTED: ${{ inputs.wildfly_version || 'latest' }}   # empty on a push
         run: |
           if [ "$REQUESTED" = latest ]; then version=$(bash deploy/wildfly/latest-version.sh); else version=$REQUESTED; fi
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.Final$ ]] || { echo "Not a final WildFly release: '$version'"; exit 1; }
@@ -76,7 +105,7 @@ jobs:
           VM_USER: ${{ secrets.VM_USER }}
           VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
           VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
-          HOSTS_FLAG: ${{ inputs.hosts && '--hosts' || '' }}
+          HOSTS_FLAG: ${{ steps.hosts.outputs.flag }}
           WILDFLY_VERSION: ${{ steps.wildfly.outputs.version }}
         run: |
           install -m 700 -d ~/.ssh

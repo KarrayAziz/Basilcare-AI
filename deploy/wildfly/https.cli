@@ -11,4 +11,7 @@ if (outcome != success) of /subsystem=elytron/key-store=basilcare-ks:read-resour
 else
     /subsystem=elytron/key-store=basilcare-ks:write-attribute(name=path,value=$keystorePath)
 end-if
+# Elytron leaves TLS 1.3 off until its cipher suites are named, even when "protocols" lists TLSv1.3.
+# Written on every run, so servers configured before this line get TLS 1.3 too.
+/subsystem=elytron/server-ssl-context=basilcare-ssc:write-attribute(name=cipher-suite-names,value="TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256")
 /subsystem=undertow/server=default-server/https-listener=https:write-attribute(name=ssl-context,value=basilcare-ssc)

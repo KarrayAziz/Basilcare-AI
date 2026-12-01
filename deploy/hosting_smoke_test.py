@@ -12,6 +12,8 @@ import base64
 import hashlib
 import json
 import secrets
+import socket
+import ssl
 import urllib.parse
 
 from smoke_test import DEFAULT_CAFILE, DEFAULT_DOMAIN, call, fetch, trust
@@ -19,6 +21,26 @@ from smoke_test import DEFAULT_CAFILE, DEFAULT_DOMAIN, call, fetch, trust
 ASSETS = ("scripts/app.js", "scripts/auth.js", "scripts/config.js", "scripts/api.js", "scripts/view.js",
           "scripts/dashboard.js", "styles/main.css", "pages/welcome.html", "pages/dashboard.html",
           "pages/about.html", "images/icon.svg", "sw.js")
+
+
+def accepts(hostname, version):
+    """True if the server completes a handshake when the client offers only `version`.
+
+    Only the protocol is probed here; the certificate is verified by every other request of this test.
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        context.minimum_version = context.maximum_version = version
+    except (ValueError, ssl.SSLError):
+        return None  # this Python/OpenSSL cannot offer that version at all
+    try:
+        with socket.create_connection((hostname, 443), timeout=10) as raw:
+            with context.wrap_socket(raw, server_hostname=hostname):
+                return True
+    except (ssl.SSLError, ConnectionResetError):
+        return False
 
 
 def check(domain, password, static_only=False):
@@ -42,6 +64,14 @@ def check(domain, password, static_only=False):
         assert status in (301, 302, 303, 307, 308), f"http://{app}.{domain} is not redirected ({status})"
         assert headers.get("Location") == root + "pages/about.html", headers.get("Location")
         print(f"[ok] {app}: {root} over HTTPS only (HSTS, port 80 redirected), assets, scoped manifest")
+
+    # Qualys SSL Labs caps the grade of a server without TLS 1.3, and fails one that still offers 1.0/1.1.
+    name = f"farmer.{domain}"
+    assert accepts(name, ssl.TLSVersion.TLSv1_3), f"{name}: TLS 1.3 refused"
+    assert accepts(name, ssl.TLSVersion.TLSv1_2), f"{name}: TLS 1.2 refused"
+    for old in (ssl.TLSVersion.TLSv1, ssl.TLSVersion.TLSv1_1):
+        assert accepts(name, old) is not True, f"{name}: {old.name} still accepted"
+    print(f"[ok] {name}: TLS 1.3 and 1.2 only")
 
     call("GET", host("api") + "/api/health", expect={200})
     _, jwks, _ = call("GET", host("iam") + "/jwk", expect={200})
